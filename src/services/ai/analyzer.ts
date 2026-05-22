@@ -29,7 +29,7 @@ import type { LivePrice } from "../price/crypto.js";
 
 const anthropic = new Anthropic({ apiKey: config.ANTHROPIC_API_KEY });
 
-const MODEL = "claude-opus-4-6";
+const MODEL = "claude-sonnet-4-6";
 const AI_CACHE_TTL = 5 * 60; // 5 minutes for fresher analyses
 
 // ── Token Budget ───────────────────────────────────────────────────────────
@@ -311,7 +311,6 @@ async function callClaude(
   const stream = anthropic.messages.stream({
     model: MODEL,
     max_tokens: maxTokens,
-    thinking: { type: "adaptive" },
     system,
     messages: [{ role: "user", content: userMessage }],
   });
@@ -366,7 +365,7 @@ export async function analyzeMarket(market: MarketData): Promise<string> {
   let userMessage: string;
   let maxTokens: number;
 
-  if (cryptoCtx) {
+  if (cryptoCtx && cryptoCtx.targetPrice !== null) {
     // Validate live price before calling Claude
     if (!cryptoCtx.livePrice.price || cryptoCtx.livePrice.price <= 0) {
       throw new Error("Live price fetch succeeded but returned an invalid value. Analysis aborted.");
@@ -381,7 +380,7 @@ export async function analyzeMarket(market: MarketData): Promise<string> {
 
     systemPrompt = CRYPTO_PRICE_ANALYSIS_PROMPT;
     userMessage = formatCryptoBlock(cryptoCtx, market);
-    maxTokens = 600;
+    maxTokens = 400;
   } else {
     // Generic path: include market card + recent news
     const news = await fetchRecentNews(market.question, 3);
@@ -398,7 +397,7 @@ export async function analyzeMarket(market: MarketData): Promise<string> {
 
     systemPrompt = MARKET_ANALYSIS_PROMPT;
     userMessage = `${formatMarket(market)}\n\n${newsBlock}`;
-    maxTokens = 500;
+    maxTokens = 400;
   }
 
   const result = await callClaude(systemPrompt, userMessage, maxTokens);

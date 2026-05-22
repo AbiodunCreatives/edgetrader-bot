@@ -15,7 +15,19 @@
       "Bash(netstat:*)",
       "Bash(pnpm typecheck:*)",
       "Bash(chmod +x:*)",
-      "Bash(bash:*)"
+      "Bash(bash:*)",
+      "Bash(./node_modules/.bin/tsc --noEmit 2>&1)",
+      "Bash(pnpm install 2>&1 | tail -5)",
+      "Bash(git stash && ./node_modules/.bin/tsc --noEmit 2>&1; git stash pop)",
+      "Bash(git add src/services/ai/analyzer.ts src/services/ai/prompts.ts src/services/price/crypto.ts)",
+      "Bash(railway status 2>&1)",
+      "Bash(python test_price.py 2>&1)",
+      "Bash(git add src/services/price/crypto.ts src/services/ai/analyzer.ts && git commit -m \"$\\(cat <<'EOF'\nfix: inject live BTC price for all crypto markets, not just price-target ones\n\nPreviously the live price fetch only triggered when a market question\ncontained a dollar price target \\(e.g. \"$150k\"\\). Markets phrased as\n\"Will Bitcoin hit ATH?\" or \"BTC above $100k end of year?\" could slip\nthrough to the generic Claude path where the model recalled its\ntraining-data price \\(~$103-107k instead of the real ~$70k\\).\n\n- Split parsePriceMarket into detectCryptoAsset + parseTargetPrice\n- buildCryptoPriceContext now triggers on any crypto asset mention \\(BTC/ETH/SOL\\)\n- targetPrice and requiredMovePct are optional; live price is always injected\n- formatCryptoBlock renders the calculated-values section only when a target exists\n\nCo-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>\nEOF\n\\)\")",
+      "Bash(git add src/index.ts && git commit -m \"$\\(cat <<'EOF'\nfix: restore missing app.post\\(\\) call on webhook route\n\nLine 81 was accidentally truncated to a comment, stripping the\napp.post\\(\"/webhook/:secret\", ...\\) declaration and causing a TypeScript\nsyntax error at the closing }\\); on line 105.\n\nCo-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>\nEOF\n\\)\" && git push origin main 2>&1)",
+      "Bash(grep -o \"^[^=]*\" .env.example 2>/dev/null || grep -E \"process\\\\.env\\\\.\" src/config.ts | grep -oP '\\(?<=process\\\\.env\\\\.\\)\\\\w+')",
+      "Bash(git add src/index.ts && git commit -m \"$\\(cat <<'EOF'\nfix: open /health endpoint for Railway healthcheck\n\nRemoved the HEALTH_CHECK_TOKEN guard so Railway's healthcheck probe\ncan reach the endpoint without authentication.\n\nCo-Authored-By: Claude Sonnet 4.6 <noreply@anthropic.com>\nEOF\n\\)\" && git push origin main 2>&1)",
+      "Bash(./node_modules/.bin/tsx src/scripts/setWebhook.ts 2>&1)",
+      "Bash(sleep 2 && cd C:/Users/USER/edgetrader-bot && PORT=3001 pnpm dev)"
     ]
   }
 }

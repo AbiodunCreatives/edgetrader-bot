@@ -158,8 +158,15 @@ def decide(
     exposures: list[Exposure],
     min_order: Decimal | None = None,
     config: EngineConfig | None = None,
+    risk_block_reasons: tuple[str, ...] = (),
+    risk_max_stake: Decimal | None = None,
 ) -> Decision:
-    """Run every gate and return an ENTER or PASS decision."""
+    """Run every gate and return an ENTER or PASS decision.
+
+    ``risk_block_reasons`` comes from the risk manager / kill switch. Any reason
+    there turns the decision into a PASS (journaled with those codes).
+    ``risk_max_stake`` can only shrink the stake, never enlarge it.
+    """
     cfg = config or EngineConfig()
     reasons: list[str] = []
     features: dict[str, Any] = {
@@ -179,6 +186,7 @@ def decide(
     }
 
     def passed(codes: list[str]) -> Decision:
+        codes = codes + [c for c in risk_block_reasons if c not in codes]
         return Decision(
             "PASS",
             market_id,
@@ -361,6 +369,15 @@ def decide(
     shares = stake / price if price > 0 else Decimal(0)
     if stake > 0 and quote.ask_depth_shares < shares:
         reasons.append("INSUFFICIENT_DEPTH")
+
+    if risk_max_stake is not None and stake > risk_max_stake:
+        stake = max(risk_max_stake, Decimal(0))
+        shares = stake / price if price > 0 else Decimal(0)
+        features["risk_stake_capped_to"] = str(stake)
+        if stake < floor:
+            reasons.append("BELOW_MIN_ORDER")
+    if risk_block_reasons:
+        reasons.extend(c for c in risk_block_reasons if c not in reasons)
 
     if reasons:
         return passed_side(reasons)

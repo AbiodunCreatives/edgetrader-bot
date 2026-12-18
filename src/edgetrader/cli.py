@@ -21,7 +21,6 @@ from edgetrader.config import load_settings
 _FUTURE_COMMANDS: dict[str, str] = {
     "backtest": "M7",
     "report": "M6",
-    "kill": "M5",
     "live": "M8",
 }
 
@@ -96,6 +95,11 @@ def build_parser() -> argparse.ArgumentParser:
     paper.add_argument(
         "--slippage-bps", type=Decimal, default=Decimal("50"), help="slippage buffer in bps of $1"
     )
+
+    kill = sub.add_parser("kill", help="kill switch: on | off | status")
+    kill.add_argument("action", choices=("on", "off", "status"))
+    kill.add_argument("--db", type=Path, default=None, help="SQLite path (default from config)")
+    kill.add_argument("--reason", default="manual", help="reason recorded when turning on")
 
     for name, milestone in _FUTURE_COMMANDS.items():
         sub.add_parser(name, help=f"not implemented yet ({milestone})")
@@ -351,7 +355,12 @@ def _run_paper(args: argparse.Namespace) -> int:
         client,
         feeds,
         conn,
-        PaperConfig(interval_s=args.interval, bankroll=args.bankroll, engine=engine),
+        PaperConfig(
+            interval_s=args.interval,
+            bankroll=args.bankroll,
+            engine=engine,
+            kill_switch_path=settings.kill_switch_path,
+        ),
     )
     try:
         runner.run(duration_s=args.duration)
@@ -368,6 +377,36 @@ def _run_paper(args: argparse.Namespace) -> int:
         client.close()
         for feed in feeds:
             feed.close()
+    return 0
+
+
+def _run_kill(args: argparse.Namespace) -> int:
+    from edgetrader.risk.kill_switch import KillSwitch
+    from edgetrader.store import db
+
+    settings = load_settings()
+    db_path = args.db or settings.journal_db_path
+    conn = db.connect(db_path)
+    try:
+        switch = KillSwitch(conn, settings.kill_switch_path)
+        if args.action == "on":
+            state = switch.trip(args.reason)
+        elif args.action == "off":
+            state = switch.clear()
+        else:
+            state = switch.state()
+    finally:
+        conn.close()
+    print(
+        f"kill switch: {'TRIPPED' if state.tripped else 'clear'}"
+        + (
+            f" (source={state.source}, reason={state.reason}, at={state.tripped_at_utc})"
+            if state.tripped
+            else ""
+        )
+    )
+    if args.action == "on":
+        print("Open paper orders are cancelled on the runner's next cycle; new orders are blocked.")
     return 0
 
 
@@ -398,6 +437,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if command == "paper":
         return _run_paper(args)
+
+    if command == "kill":
+        return _run_kill(args)
 
     if command == "live":
         settings = load_settings()

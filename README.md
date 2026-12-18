@@ -1,6 +1,6 @@
 # edgetrader-bot
 
-## Status: Python rebuild in progress (Milestone M4)
+## Status: Python rebuild in progress (Milestone M5)
 
 Following the Phase 0 audit (`AUDIT.md`), the project is being **rebuilt on a clean
 Python 3.11+ skeleton** targeting **Bayse Market**, for **BTC Up/Down 15-minute**
@@ -20,7 +20,8 @@ deleted.
 | M2 | Market discovery + data recorder | Done on branch `rebuild/v2-python` |
 | M3 | Baseline probability model + calibration report | Done on branch `rebuild/v2-python` |
 | M4 | Decision engine, paper broker, decision journal | Done on branch `rebuild/v2-python` |
-| M5–M8 | Risk controls, reports, backtest, gated live | Not started |
+| M5 | Hard-coded risk controls + kill switch | Done on branch `rebuild/v2-python` |
+| M6–M8 | Reports, backtest, gated live | Not started |
 
 ## Layout (rebuild)
 
@@ -120,6 +121,26 @@ fee by more than `k * sigma_p` plus a slippage buffer, and the market passes the
 spread, depth, minimum-order, time-to-expiry and data-freshness checks. The paper
 broker fills taker orders by walking the order book and fills resting orders only
 if the price trades through the limit.
+
+## Risk controls and kill switch (M5)
+
+Hard limits are written in code and can only be tightened: at most 5% of
+bankroll per market, 5% across the same and neighbouring windows, 20% total
+open exposure, stop after a 5% daily loss or a 10% drawdown (both trip the kill
+switch), and a cooldown after 3 losses in a row. Stale or disagreeing BTC
+feeds, bursts of API errors, and a poorly scoring model also block new entries.
+Stake size never grows after losses.
+
+```bash
+edgetrader kill on --db data/paper.db --reason "manual stop"
+edgetrader kill status --db data/paper.db
+edgetrader kill off --db data/paper.db
+```
+
+While the kill switch is on, open paper orders are cancelled and no new orders
+are placed. Creating the file `edgetrader.kill` also trips it. On startup,
+`edgetrader paper` preloads recent BTC ticks from its own database so the model
+does not need a warm-up period.
 
 ## Honest expectations
 

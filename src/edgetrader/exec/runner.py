@@ -27,6 +27,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from edgetrader.data.btc_feeds import FeedError, PriceTick, check_disagreement
@@ -37,6 +38,9 @@ from edgetrader.model.baseline import (
     baseline_probability,
     ewma_sigma_per_sqrt_second,
 )
+from edgetrader.risk.kill_switch import KillSwitch
+from edgetrader.risk.limits import RiskLimits
+from edgetrader.risk.manager import RiskManager, SettledResult
 from edgetrader.store import db
 from edgetrader.strategy.engine import (
     Decision,
@@ -64,6 +68,9 @@ class PaperConfig:
     sigma_p: float = 0.10
     outcomes_interval_s: float = 30.0
     latency_ms: int = 250
+    kill_switch_path: Path = Path("edgetrader.kill")
+    risk_limits: RiskLimits = field(default_factory=RiskLimits)
+    preload_ticks: bool = True
 
 
 @dataclass
@@ -105,7 +112,13 @@ class PaperRunner:
         self.window_of: dict[str, datetime] = {}
         self._last_outcomes: float | None = None
         self._last_feed_ok: datetime | None = None
+        self.kill_switch = KillSwitch(conn, self.cfg.kill_switch_path)
+        self.risk = RiskManager(self.cfg.risk_limits, self.kill_switch)
+        self.broker.kill_check = self.kill_switch.is_tripped
+        self.preloaded_ticks = 0
         self.reconcile()
+        if self.cfg.preload_ticks:
+            self.preload_history()
 
     # Restart reconciliation --------------------------------------------------
 
@@ -243,6 +256,81 @@ class PaperRunner:
             },
         )
 
+    # Startup BTC tick preload ----------------------------------------------
+
+    def preload_history(self, now: datetime | None = None) -> int:
+        """Load recent BTC ticks from this database so volatility is ready at startup.
+
+        Only ticks inside the volatility lookback window are used, and only if the
+        newest tick is fresh (within max_feed_age_s). An empty database or stale
+        ticks leave the history unchanged. Returns the number of points loaded.
+        """
+        moment = now or utc_now()
+        cutoff = moment - timedelta(seconds=self.cfg.vol_lookback_s)
+        rows = self.conn.execute(
+            "SELECT source, price, received_ts_utc FROM btc_ticks "
+            "WHERE received_ts_utc >= ? AND received_ts_utc <= ? ORDER BY received_ts_utc",
+            (to_iso(cutoff), to_iso(moment)),
+        ).fetchall()
+        if not rows:
+            return 0
+        newest = parse_iso(rows[-1][2])
+        if (moment - newest).total_seconds() > self.cfg.max_feed_age_s:
+            log.info("tick preload skipped: stored ticks are stale")
+            return 0
+        latest: dict[str, float] = {}
+        points: list[PricePoint] = []
+        i = 0
+        while i < len(rows):
+            j = i
+            while j < len(rows) and rows[j][2] == rows[i][2]:
+                latest[str(rows[j][0])] = float(rows[j][1])
+                j += 1
+            points.append(PricePoint(parse_iso(rows[i][2]), sum(latest.values()) / len(latest)))
+            i = j
+        self.history = points + [p for p in self.history if p.ts > points[-1].ts]
+        self.preloaded_ticks = len(points)
+        log.info("preloaded BTC ticks", extra={"points": len(points)})
+        return len(points)
+
+    # Risk state --------------------------------------------------------------
+
+    def settled_results(self) -> list[SettledResult]:
+        """Settled paper positions with realized P&L and the entry forecast."""
+        rows = self.conn.execute(
+            "SELECT p.market_id, p.outcome_id, p.cost, p.payout, p.updated_ts_utc, "
+            "m.up_outcome_id FROM positions p LEFT JOIN markets m ON m.market_id = p.market_id "
+            "WHERE p.mode = 'paper' AND p.settled = 1"
+        ).fetchall()
+        results: list[SettledResult] = []
+        for r in rows:
+            cost = Decimal(r[2]) if r[2] is not None else Decimal(0)
+            payout = Decimal(r[3]) if r[3] is not None else Decimal(0)
+            outcome_up: int | None = None
+            won = payout > 0
+            if r[5] is not None:
+                is_up_token = r[1] == r[5]
+                outcome_up = int(won if is_up_token else not won)
+            d = self.conn.execute(
+                "SELECT p_hat FROM decisions WHERE market_id = ? AND action = 'ENTER' "
+                "ORDER BY id DESC LIMIT 1",
+                (r[0],),
+            ).fetchone()
+            p_up = float(d[0]) if d is not None and d[0] is not None else None
+            results.append(SettledResult(parse_iso(r[4]), payout - cost, p_up, outcome_up))
+        return results
+
+    def enforce_kill_switch(self) -> list[str]:
+        """If the kill switch is tripped, cancel all open paper orders."""
+        if not self.kill_switch.is_tripped():
+            return []
+        cancelled = self.broker.cancel_all()
+        for order in self.broker.orders.values():
+            self._save_order(order)
+        if cancelled:
+            log.warning("kill switch: cancelled open paper orders", extra={"orders": cancelled})
+        return cancelled
+
     # Cycle steps ---------------------------------------------------------------
 
     def _fetch_btc(self, now: datetime) -> FeedStatus:
@@ -252,6 +340,7 @@ class PaperRunner:
                 tick = feed.fetch()
             except FeedError as exc:
                 self.stats.errors += 1
+                self.risk.record_api_error(now)
                 log.warning("btc feed failed", extra={"feed": feed.name, "error": str(exc)})
                 continue
             ticks.append(tick)
@@ -394,6 +483,7 @@ class PaperRunner:
             found = discover(self.client, now)
         except VenueError as exc:
             self.stats.errors += 1
+            self.risk.record_api_error(now)
             log.error("discovery failed", extra={"error": str(exc)})
             return None
         market = found.active
@@ -407,6 +497,7 @@ class PaperRunner:
             books = self._books(market)
         except VenueError as exc:
             self.stats.errors += 1
+            self.risk.record_api_error(now)
             log.error("book fetch failed", extra={"error": str(exc)})
             return None
 
@@ -437,7 +528,57 @@ class PaperRunner:
 
         up_id = market.up_outcome_id or ""
         down_id = market.down_outcome_id or ""
+        self.enforce_kill_switch()
+        exposures = self._exposures()
+        market_exposure = sum(
+            (e.cost for e in exposures if e.market_id == market.market_id), Decimal(0)
+        )
+        correlated = sum(
+            (
+                e.cost
+                for e in exposures
+                if abs((e.window_start - market.window_start).total_seconds()) <= 900
+            ),
+            Decimal(0),
+        )
+        total_exposure = sum((e.cost for e in exposures), Decimal(0))
+        verdict = self.risk.evaluate(
+            now=now,
+            bankroll=self.cfg.bankroll,
+            proposed_stake=Decimal(0),
+            market_exposure=market_exposure,
+            correlated_exposure=correlated,
+            total_exposure=total_exposure,
+            settled=self.settled_results(),
+            feed_ok=feed.fresh and not feed.disagreement,
+        )
+        if verdict.trip_kill_switch and not self.kill_switch.is_tripped():
+            self.kill_switch.trip(verdict.trip_kill_switch)
+            log.warning(
+                "kill switch tripped by risk limit", extra={"reason": verdict.trip_kill_switch}
+            )
+            self.enforce_kill_switch()
+            verdict = self.risk.evaluate(
+                now=now,
+                bankroll=self.cfg.bankroll,
+                proposed_stake=Decimal(0),
+                market_exposure=market_exposure,
+                correlated_exposure=correlated,
+                total_exposure=total_exposure,
+                settled=self.settled_results(),
+                feed_ok=feed.fresh and not feed.disagreement,
+            )
+        block_list = [c for c in verdict.reason_codes if c != "RISK_MARKET_ALREADY_OPEN"]
+        if (
+            verdict.max_stake <= 0
+            and exposures
+            and "RISK_MARKET_ALREADY_OPEN" not in (verdict.reason_codes)
+        ):
+            block_list.append("RISK_EXPOSURE_CAP_FULL")
+        block = tuple(block_list)
+
         decision = decide(
+            risk_block_reasons=block,
             market_id=market.market_id,
             window_start=market.window_start,
             now=now,
@@ -448,13 +589,19 @@ class PaperRunner:
             fee_rate=market.fee_rate,
             feed=feed,
             bankroll=self.cfg.bankroll,
-            exposures=self._exposures(),
+            exposures=exposures,
+            risk_max_stake=verdict.max_stake,
             min_order=market.min_order,
             config=self.cfg.engine,
         )
         self.journal(decision)
 
-        if decision.action == "ENTER" and decision.side and decision.price is not None:
+        if (
+            decision.action == "ENTER"
+            and decision.side
+            and decision.price is not None
+            and not self.kill_switch.is_tripped()
+        ):
             outcome = up_id if decision.side == "Up" else down_id
             try:
                 order = self.broker.submit(

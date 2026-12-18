@@ -4,6 +4,35 @@ All notable changes to the Python rebuild are recorded here.
 
 ## [Unreleased] - rebuild/v2-python
 
+### M5: Hard-coded risk controls, kill switch, startup tick preload (2026-12-18)
+
+Added:
+- `risk/limits.py`: hard ceilings in code (stake 5% of bankroll per market,
+  correlated exposure 5%, total open exposure 20%, daily loss 5%, rolling 7-day
+  drawdown 10%, 3 consecutive losses). Settings can only tighten them.
+- `risk/kill_switch.py`: kill switch from a flag file and/or persisted SQLite
+  state (`kill_switch` table) with reason and timestamp; survives restarts;
+  cleared only explicitly.
+- `risk/manager.py`: blocks entries on kill switch, feed halt, API error burst,
+  daily loss, drawdown, consecutive-loss cooldown, model error rate (recent
+  Brier above 0.35 with at least 20 settled forecasts), stake and exposure caps.
+  Daily loss and drawdown auto-trip the kill switch. `stake_after_losses` makes
+  the no-martingale rule explicit.
+- `edgetrader kill on|off|status [--db] [--reason]`.
+- Engine accepts `risk_block_reasons` (forces PASS, journaled) and
+  `risk_max_stake` (can only shrink the stake).
+- Paper broker refuses new orders while the kill switch is tripped and can
+  cancel all resting orders.
+- Paper runner: risk checks each cycle, kill-switch enforcement (cancels open
+  paper orders), API errors counted, settled paper results feed loss limits.
+- Startup BTC-tick preload: `edgetrader paper` loads recent ticks from its own
+  database (within the volatility lookback, only if the newest is fresh).
+
+Smoke tests (separate DBs under /workspace/edgetrader-smoke): fresh 40 s run had
+5 MODEL_UNAVAILABLE warm-up decisions; restarting on the same DB preloaded 16
+points and the first decision had a model estimate; with the kill switch on,
+all 3 decisions included KILL_SWITCH_TRIPPED. All decisions were PASS.
+
 ### M4: Decision engine, paper broker, decision journal (2026-12-18)
 
 Added:

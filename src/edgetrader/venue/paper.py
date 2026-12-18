@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import itertools
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -115,6 +116,8 @@ class PaperBroker(VenueAdapter):
     positions: dict[tuple[str, str], PaperPosition] = field(default_factory=dict)
     _ids: itertools.count[int] = field(default_factory=lambda: itertools.count(1))
     _pending_events: list[PaperFill | PaperOrder] = field(default_factory=list)
+    # Optional callable returning True when the kill switch is tripped.
+    kill_check: Callable[[], bool] | None = None
 
     # Market data is delegated to the read-only provider --------------------
 
@@ -145,6 +148,8 @@ class PaperBroker(VenueAdapter):
         fee_rate: Decimal | None = None,
         now: datetime | None = None,
     ) -> PaperOrder:
+        if self.kill_check is not None and self.kill_check():
+            raise PaperOrderError("kill switch is tripped; paper order refused")
         if order.side.upper() != "BUY":
             raise PaperOrderError("paper broker supports BUY limit orders only")
         if not (Decimal(0) < order.price < Decimal(1)):
@@ -315,6 +320,15 @@ class PaperBroker(VenueAdapter):
         if got <= 0:
             return None
         return self._record_fill(order, got, cost / got, "taker", now)
+
+    def cancel_all(self) -> list[str]:
+        """Cancel every open resting order. Returns the cancelled order IDs."""
+        cancelled: list[str] = []
+        for order in self.orders.values():
+            if order.status == "open":
+                order.status = "cancelled"
+                cancelled.append(order.order_id)
+        return cancelled
 
     # Settlement ------------------------------------------------------------
 

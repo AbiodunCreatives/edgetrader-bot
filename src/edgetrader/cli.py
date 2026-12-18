@@ -577,6 +577,7 @@ def _run_backtest_or_report(args: argparse.Namespace) -> int:
 
 def _run_telegram(args: argparse.Namespace) -> int:
     from edgetrader.logging_setup import setup_logging
+    from edgetrader.telegram.alerts import AlertWatcher
     from edgetrader.telegram.bot import (
         CommandHandler,
         TelegramClient,
@@ -613,7 +614,7 @@ def _run_telegram(args: argparse.Namespace) -> int:
         extra={"allowed_chats": len(config.allowed_chat_ids)},
     )
     with contextlib.suppress(KeyboardInterrupt):
-        run_polling(client, handler)
+        run_polling(client, handler, watcher=AlertWatcher(db_path, settings.kill_switch_path))
     return 0
 
 

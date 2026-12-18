@@ -59,15 +59,17 @@ def card(**over: Any) -> CardData:
 def test_enter_card_matches_locked_option_3_layout() -> None:
     assert format_card(card()) == "\n".join(
         [
-            "🔵 ENTER UP · $8.50 @ 54¢  (PAPER)",
+            "🔵 ENTER UP · $8.50 @ 54¢ (PAPER)",
             "KAIROS · BTC 15m · 06m 12s left",
             "",
-            "Edge     +2.6% net (Model 61.2% vs Ask 54¢ + 4.6¢ fee)",
-            "Levels   Beat $94,210.50 · Spot $94,288.00 · Spread 2¢",
+            "Edge   +2.6% net (Mod 61.2%)",
+            "Cost   Ask 54¢ + 4.6¢ fee",
+            "Beat   $94,210.50",
+            "Spot   $94,288.00 · Spr 2¢",
             "",
             "──────────────────",
-            "Exposure 0.85% / 3.0% cap · Day +$4.10",
-            "Feeds    Coinbase & Kraken 1.4 bps · Bayse OK",
+            "Risk   0.85% / 3% · Day +$4.10",
+            "Feeds  CB/KR 1.4 bps · Bayse OK",
         ]
     )
 
@@ -77,11 +79,11 @@ def test_pass_card_keeps_same_structure() -> None:
     out = format_card(
         card(action="PASS", stake=None, primary_reason="EDGE_BELOW_HURDLE", edge=Decimal("-0.01"))
     ).split("\n")
-    assert out[0] == "⚪ PASS · EDGE_BELOW_HURDLE  (PAPER)"
+    assert out[0] == "⚪ PASS · EDGE_BELOW_HURDLE (PAPER)"
     assert len(out) == len(enter)
     assert out[1:3] == enter[1:3] and out[4:] == enter[4:]
-    assert out[3].startswith("Edge     ") and enter[3].startswith("Edge     ")
-    assert out[6] == "──────────────────"
+    assert out[3].startswith("Edge   ") and enter[3].startswith("Edge   ")
+    assert out[8] == "──────────────────"
 
 
 def test_missing_fields_render_na_without_inventing_numbers() -> None:
@@ -106,12 +108,12 @@ def test_missing_fields_render_na_without_inventing_numbers() -> None:
             bayse_ok=None,
         )
     )
-    assert out.split("\n")[0] == "⚪ PASS · MODEL_UNAVAILABLE  (PAPER)"
+    assert out.split("\n")[0] == "⚪ PASS · MODEL_UNAVAILABLE (PAPER)"
     assert "n/a left" in out
-    assert "Edge     n/a" in out
-    assert "Beat n/a · Spot n/a · Spread n/a" in out
-    assert "Exposure n/a" in out and "Day n/a" in out
-    assert "Coinbase & Kraken n/a · Bayse n/a" in out
+    assert "Edge   n/a" in out
+    assert "Beat   n/a" in out and "Spot   n/a · Spr n/a" in out
+    assert "Risk   n/a / 3% · Day n/a" in out
+    assert "Feeds  CB/KR n/a · Bayse n/a" in out
     assert "$" not in out and "¢" not in out
 
 
@@ -199,13 +201,14 @@ def test_latest_decision_renders_option_3_card(paper_db: Path) -> None:
         conn.close()
     assert text is not None
     lines = text.split("\n")
-    assert lines[0] == "⚪ PASS · EDGE_BELOW_HURDLE  (PAPER)"
+    assert lines[0] == "⚪ PASS · EDGE_BELOW_HURDLE (PAPER)"
     assert lines[1] == "KAIROS · BTC 15m · 06m 12s left"
-    assert lines[3].startswith("Edge     ")
-    assert "Model 61.2% vs Ask 54¢ + 4.6¢ fee" in lines[3]
-    assert lines[4] == "Levels   Beat $94,210.50 · Spot $94,288.00 · Spread 2¢"
-    assert "Exposure 0.85% / 20.0% cap" in text
-    assert "Also     INSUFFICIENT_DEPTH" in text
+    assert lines[3] == "Edge   +2.6% net (Mod 61.2%)"
+    assert lines[4] == "Cost   Ask 54¢ + 4.6¢ fee"
+    assert lines[5] == "Beat   $94,210.50"
+    assert lines[6] == "Spot   $94,288.00 · Spr 2¢"
+    assert "Risk   0.85% / 20% · Day" in text
+    assert " · INSUFFICIENT_DEPTH" in text
 
 
 def test_enter_decision_from_db(tmp_path: Path) -> None:
@@ -217,7 +220,7 @@ def test_enter_decision_from_db(tmp_path: Path) -> None:
     finally:
         conn.close()
     assert text is not None
-    assert text.split("\n")[0] == "🔵 ENTER UP · $8.50 @ 54¢  (PAPER)"
+    assert text.split("\n")[0] == "🔵 ENTER UP · $8.50 @ 54¢ (PAPER)"
 
 
 def test_unauthorized_chat_is_ignored(paper_db: Path) -> None:
@@ -261,7 +264,7 @@ def test_authorized_commands(paper_db: Path) -> None:
     unknown = h.handle_update(upd(42, "/buy 10"))
     assert unknown is not None and "Unknown command." in unknown[1]
     report = h.handle_update(upd(42, "/report"))
-    assert report is not None and "No performance claim" in report[1]
+    assert report is not None and "No performance" in report[1]
 
 
 def kill_state(path: Path) -> bool:
@@ -373,7 +376,7 @@ def test_preview_is_read_only_and_needs_no_token(
         assert marker in out
     assert "⚪ PASS · EDGE_BELOW_HURDLE" in out
     assert "&amp;" not in out and "<pre>" not in out
-    assert "No performance claim" in out
+    assert "No performance" in out
     assert paper_db.read_bytes() == before
     assert preview(paper_db, paper_db.parent / "x.kill")
 

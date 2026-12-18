@@ -4,6 +4,23 @@ All notable changes to the Python rebuild are recorded here.
 
 ## [Unreleased] - rebuild/v2-python
 
+### M7 polish: mobile-tight Telegram cards and paper push alerts (2026-12-18)
+
+Changed:
+- Option 3 ENTER/PASS cards compacted for phones (about 36 columns): edge and
+  cost on separate lines, Beat and Spot/spread on separate lines, `Risk` and
+  `Feeds  CB/KR` footer. Same fixed structure for ENTER and PASS.
+- `/help`, `/status`, `/positions`, `/report` and kill-switch alerts tightened;
+  long verdict sentences wrap at word boundaries.
+
+Added:
+- `settlement_card(...)` for settled paper positions (win/loss, payout, cost,
+  P&L, bankroll, day P&L).
+- `telegram/alerts.py` `AlertWatcher`: read-only watcher that pushes new paper
+  ENTER cards and newly settled positions to allowed chats. Startup records
+  high-water marks so restarts never replay old alerts; empty allowlist sends
+  nothing; missing or older databases are skipped safely.
+
 ### M7: Kairos Telegram ops bot, Option 3 cards (2026-12-18)
 
 Added:

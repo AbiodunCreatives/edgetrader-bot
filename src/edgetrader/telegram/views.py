@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from edgetrader.risk.limits import HARD_MAX_TOTAL_EXPOSURE_FRACTION
-from edgetrader.telegram.cards import DIVIDER, NA, CardData, fmt_ts, format_card, money
+from edgetrader.telegram.cards import DIVIDER, NA, CardData, format_card, money
 
 DEFAULT_BANKROLL = Decimal("1000")
 
@@ -185,11 +185,16 @@ def _kill_state(
     return True, source, reason, at
 
 
-def latest_card(conn: sqlite3.Connection, flag_path: Path) -> str | None:
+def latest_card(
+    conn: sqlite3.Connection, flag_path: Path, decision_id: int | None = None
+) -> str | None:
     tables = _tables(conn)
     if "decisions" not in tables:
         return None
-    row = conn.execute("SELECT * FROM decisions ORDER BY id DESC LIMIT 1").fetchone()
+    if decision_id is None:
+        row = conn.execute("SELECT * FROM decisions ORDER BY id DESC LIMIT 1").fetchone()
+    else:
+        row = conn.execute("SELECT * FROM decisions WHERE id = ?", (decision_id,)).fetchone()
     if row is None:
         return None
     try:
@@ -272,8 +277,11 @@ def latest_card(conn: sqlite3.Connection, flag_path: Path) -> str | None:
     text = format_card(card)
     extra = []
     if len(reasons) > 1:
-        extra.append("Also     " + ", ".join(reasons[1:]))
-    extra.append(f"Decided  {fmt_ts(decided)} · #{row['id']}")
+        extra.append("Also")
+        extra.extend(f" · {r}" for r in reasons[1:])
+    dt = _parse(decided)
+    stamp = dt.strftime("%m-%d %H:%M UTC") if dt else NA
+    extra.append(f"At     {stamp} · #{row['id']}")
     return text + "\n" + "\n".join(extra)
 
 
@@ -307,35 +315,37 @@ def status_text(
         kill += f" ({source}: {reason or NA})"
     ticks = _latest_ticks(conn, None)
     diff = _diff_bps(ticks)
+    books_age = _age(newest("book_snapshots", "received_ts_utc"), now)
+    tick_age = _age(newest("btc_ticks", "received_ts_utc"), now)
+    dec_age = _age(newest("decisions", "decided_ts_utc"), now)
     lines = [
-        "KAIROS · STATUS  (PAPER)",
+        "KAIROS · STATUS (PAPER)",
         DIVIDER,
-        f"Database    {db_path.name}",
-        f"Markets     {count('markets')}",
-        f"Books       {count('book_snapshots')} snapshots · last "
-        f"{_age(newest('book_snapshots', 'received_ts_utc'), now)}",
-        f"BTC ticks   {count('btc_ticks')} · last "
-        f"{_age(newest('btc_ticks', 'received_ts_utc'), now)}"
-        + (f" · gap {diff:.1f} bps" if diff is not None else ""),
-        f"Outcomes    {count('outcomes')}",
-        f"Decisions   {count('decisions')} · last "
-        f"{_age(newest('decisions', 'decided_ts_utc'), now)}",
-        f"Orders      {count('orders')} · fills {count('fills')}",
+        f"DB     {db_path.name}",
+        f"Mkts   {count('markets')} · outcomes {count('outcomes')}",
+        f"Books  {count('book_snapshots')} · last {books_age}",
+        f"Ticks  {count('btc_ticks')} · last {tick_age}",
+    ]
+    if diff is not None:
+        lines.append(f"       CB/KR gap {diff:.1f} bps")
+    lines += [
+        f"Decis  {count('decisions')} · last {dec_age}",
+        f"Orders {count('orders')} · fills {count('fills')}",
         DIVIDER,
-        f"Bankroll    {money(bankroll + realized)} (start {money(bankroll)}, "
-        f"realized {money(realized, signed=True)})",
-        f"Day P&L     {money(_day_pnl(conn, now), signed=True)}",
-        f"Open pos.   {len(positions)} · exposure {money(exposure)} / "
-        f"{HARD_MAX_TOTAL_EXPOSURE_FRACTION * 100:.1f}% cap",
-        f"Kill switch {kill}",
-        "Mode        paper only · live trading disabled",
+        f"Bank   {money(bankroll + realized)}",
+        f"Start  {money(bankroll)} · real {money(realized, signed=True)}",
+        f"Day    {money(_day_pnl(conn, now), signed=True)}",
+        f"Open   {len(positions)} pos · {money(exposure)}",
+        f"Cap    {HARD_MAX_TOTAL_EXPOSURE_FRACTION * 100:.0f}% total exposure",
+        f"Kill   {kill}",
+        "Mode   paper only · live disabled",
     ]
     return "\n".join(lines)
 
 
 def positions_text(conn: sqlite3.Connection) -> str:
     rows = _open_positions(conn)
-    lines = ["KAIROS · OPEN POSITIONS  (PAPER)", DIVIDER]
+    lines = ["KAIROS · OPEN POSITIONS (PAPER)", DIVIDER]
     if not rows:
         lines.append("No open paper positions.")
         return "\n".join(lines)
@@ -349,10 +359,8 @@ def positions_text(conn: sqlite3.Connection) -> str:
             if m is not None:
                 label = "UP" if m[0] == r["outcome_id"] else "DOWN"
         cost = _dec(r["cost"]) if "cost" in tuple(r.keys()) else None
-        lines.append(
-            f"{label:<4} {float(_dec(r['size']) or 0):.2f} sh @ {money(r['avg_price'])} · "
-            f"cost {money(cost)} · {r['market_id'][:8]}"
-        )
+        lines.append(f"{label:<4} {float(_dec(r['size']) or 0):.2f} sh @ {money(r['avg_price'])}")
+        lines.append(f"     cost {money(cost)} · {r['market_id'][:8]}")
     lines.append(DIVIDER)
-    lines.append(f"Total cost  {money(_exposure_cost(rows))}")
+    lines.append(f"Total cost {money(_exposure_cost(rows))}")
     return "\n".join(lines)

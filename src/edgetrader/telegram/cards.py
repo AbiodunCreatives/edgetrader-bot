@@ -82,40 +82,42 @@ class CardData:
     reasons: tuple[str, ...] = ()
 
 
-def _feeds_line(card: CardData) -> str:
+MOBILE_WIDTH = 36
+
+
+def _feeds_lines(card: CardData) -> list[str]:
     if card.feed_diff_bps is None and card.feeds_ok is None:
-        feeds = f"Coinbase & Kraken {NA}"
+        line = f"Feeds  CB/KR {NA}"
     else:
         diff = NA if card.feed_diff_bps is None else f"{card.feed_diff_bps:.1f} bps"
-        state = "" if card.feeds_ok is None or card.feeds_ok else " · stale/disagree"
-        feeds = f"Coinbase & Kraken {diff}{state}"
+        line = f"Feeds  CB/KR {diff}"
     bayse = NA if card.bayse_ok is None else ("OK" if card.bayse_ok else "no book")
-    return f"Feeds    {feeds} · Bayse {bayse}"
+    line += f" · Bayse {bayse}"
+    if card.feeds_ok is False:
+        return [line, "       feeds stale/disagree"]
+    return [line]
 
 
 def format_card(card: CardData) -> str:
+    """Option 3 card, compacted so every line fits a phone screen (<=36 chars)."""
     side = card.side.upper() if card.side else None
     if card.action == "ENTER":
-        head = f"🔵 ENTER {side or NA} · {money(card.stake)} @ {cents(card.ask)}  (PAPER)"
+        head = f"🔵 ENTER {side or NA} · {money(card.stake)} @ {cents(card.ask)} (PAPER)"
     else:
-        reason = card.primary_reason or "NO REASON RECORDED"
-        head = f"⚪ PASS · {reason}  (PAPER)"
+        reason = card.primary_reason or "NO REASON"
+        head = f"⚪ PASS · {reason} (PAPER)"
+        if len(head) > MOBILE_WIDTH + 1:
+            head = f"⚪ PASS · {reason}"
 
-    model = pct(card.p_side)
-    detail = f"(Model {model} vs Ask {cents(card.ask)} + {cents(card.fee_per_share)} fee)"
     if card.edge is None:
-        edge = f"Edge     {NA}"
-        if card.p_side is not None or card.ask is not None:
-            edge += f" {detail}"
+        edge = f"Edge   {NA}"
     else:
-        edge = f"Edge     {pct(card.edge, signed=True)} net {detail}"
-
-    levels = (
-        f"Levels   Beat {money(card.price_to_beat)} · Spot {money(card.spot)} · "
-        f"Spread {cents(card.spread)}"
-    )
-    exposure = (
-        f"Exposure {pct(card.exposure_fraction, 2)} / {pct(card.exposure_cap)} cap · "
+        edge = f"Edge   {pct(card.edge, signed=True)} net (Mod {pct(card.p_side)})"
+    cost = f"Cost   Ask {cents(card.ask)} + {cents(card.fee_per_share)} fee"
+    beat = f"Beat   {money(card.price_to_beat)}"
+    spot = f"Spot   {money(card.spot)} · Spr {cents(card.spread)}"
+    risk = (
+        f"Risk   {pct(card.exposure_fraction, 2)} / {pct(card.exposure_cap, 0)} · "
         f"Day {money(card.day_pnl, signed=True)}"
     )
     return "\n".join(
@@ -124,13 +126,52 @@ def format_card(card: CardData) -> str:
             f"KAIROS · BTC 15m · {time_left(card.seconds_to_expiry)}",
             "",
             edge,
-            levels,
+            cost,
+            beat,
+            spot,
             "",
             DIVIDER,
-            exposure,
-            _feeds_line(card),
+            risk,
+            *_feeds_lines(card),
         ]
     )
+
+
+def settlement_card(
+    *,
+    side: str | None,
+    pnl: object,
+    payout: object,
+    cost: object,
+    shares: object = None,
+    bankroll: object = None,
+    day_pnl: object = None,
+    settled_at: str | None = None,
+) -> str:
+    """Settlement card for a newly settled paper position."""
+    p = _dec(pnl)
+    if p is None:
+        head = f"⚪ SETTLED · {NA} (PAPER)"
+    elif p >= 0:
+        head = f"🟢 SETTLED WIN · {money(p, signed=True)} (PAPER)"
+    else:
+        head = f"🔴 SETTLED LOSS · {money(p, signed=True)} (PAPER)"
+    sh = _dec(shares)
+    label = side.upper() if side else NA
+    lines = [
+        head,
+        f"KAIROS · BTC 15m · {label}",
+        "",
+        f"Payout {money(payout)}",
+        f"Cost   {money(cost)}" + (f" · {sh:.2f} sh" if sh is not None else ""),
+        f"P&L    {money(p, signed=True)}",
+        "",
+        DIVIDER,
+        f"Bank   {money(bankroll)} · Day {money(day_pnl, signed=True)}",
+    ]
+    if settled_at:
+        lines.append(f"At     {fmt_ts(settled_at)}")
+    return "\n".join(lines)
 
 
 def pre(text: str) -> str:
@@ -141,18 +182,18 @@ def pre(text: str) -> str:
 
 def kill_alert(tripped: bool, reason: str | None, at: str | None, source: str | None) -> str:
     if tripped:
-        return "\n".join(
-            [
-                "🔴 KILL SWITCH TRIPPED  (PAPER)",
-                DIVIDER,
-                f"Reason   {reason or NA}",
-                f"Source   {source or NA}",
-                f"At       {fmt_ts(at)}",
-                "New paper orders are blocked; open paper orders are cancelled "
-                "on the runner's next cycle.",
-            ]
-        )
-    return "🟢 KILL SWITCH CLEAR  (PAPER)\nNew paper orders are allowed again."
+        lines = [
+            "🔴 KILL SWITCH TRIPPED (PAPER)",
+            DIVIDER,
+            f"Reason {reason or NA}",
+            f"Source {source or NA}",
+            f"At     {fmt_ts(at)}",
+            "New paper orders blocked;",
+            "open paper orders cancelled",
+            "on the runner's next cycle.",
+        ]
+        return "\n".join(lines)
+    return "🟢 KILL SWITCH CLEAR (PAPER)\nNew paper orders allowed again."
 
 
 def fmt_ts(value: str | None) -> str:

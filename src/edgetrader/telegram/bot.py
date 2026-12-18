@@ -20,6 +20,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any, Protocol, cast
 
+from edgetrader.telegram.alerts import AlertWatcher
 from edgetrader.telegram.cards import DIVIDER, kill_alert, pre
 from edgetrader.telegram.views import latest_card, open_ro, positions_text, status_text
 
@@ -29,17 +30,18 @@ _TOKEN_RE = re.compile(r"\d{5,}:[A-Za-z0-9_-]{20,}")
 
 HELP_TEXT = "\n".join(
     [
-        "KAIROS · COMMANDS  (PAPER)",
+        "KAIROS · COMMANDS (PAPER)",
         DIVIDER,
-        "/status      recorder & paper DB health, bankroll, kill switch",
-        "/positions   open paper positions",
-        "/last        latest decision as an Option 3 card",
-        "/report      backtest / CLV / calibration verdict (read-only)",
-        "/kill <why>  trip the kill switch",
-        "/unkill confirm   clear the kill switch (confirmation required)",
-        "/help        this list",
+        "/status     health, bankroll, kill",
+        "/positions  open paper positions",
+        "/last       latest Option 3 card",
+        "/report     backtest / CLV verdict",
+        "/kill <why> trip the kill switch",
+        "/unkill confirm  clear kill switch",
+        "/help       this list",
         "",
-        "Paper only: no command places real orders or switches to live trading.",
+        "Paper only: no real orders and",
+        "no switch to live trading.",
     ]
 )
 
@@ -161,32 +163,56 @@ def report_text(db_path: Path, bankroll: Decimal = Decimal("1000"), min_trades: 
         if d.p_up is not None and d.outcome_up is not None and d.market_id not in first:
             first[d.market_id] = d
     rows = list(first.values())
-    cal = "n/a"
     if rows:
         mb = brier_score([d.p_up for d in rows], [d.outcome_up for d in rows])
         ml = log_loss([d.p_up for d in rows], [d.outcome_up for d in rows])
         mk = [d for d in rows if d.market_p_up is not None]
         kb = brier_score([d.market_p_up for d in mk], [d.outcome_up for d in mk]) if mk else None
-        cal = f"{len(rows)} mkts · model Brier {f(mb)} · log loss {f(ml)} · market Brier {f(kb)}"
 
     enters = sum(1 for d in result.decisions if d.action == "ENTER")
+
+    def wrap_verdict(text: str, width: int = 36) -> list[str]:
+        out: list[str] = []
+        cur = ""
+        for word in text.split():
+            if cur and len(cur) + 1 + len(word) > width:
+                out.append(cur)
+                cur = word
+            else:
+                cur = f"{cur} {word}" if cur else word
+        if cur:
+            out.append(cur)
+        return out
+
     lines = [
-        "KAIROS · EDGE REPORT  (replay, read-only)",
+        "KAIROS · EDGE REPORT (PAPER)",
+        "replay, read-only",
         DIVIDER,
-        f"Markets     {result.markets_total} total · {result.markets_resolved} resolved · "
-        f"{result.markets_replayed} replayed",
-        f"Decisions   {len(result.decisions)} ({enters} ENTER)",
-        f"Trades      {stats.n_trades} settled · wins {stats.wins} · hit rate {f(stats.hit_rate)}",
-        f"Net P&L     {f(stats.net_pnl, 2)} (gross {f(stats.gross_pnl, 2)}, "
-        f"fees {f(stats.fees, 2)})",
-        f"Avg return  {f(stats.avg_net_return)} · avg edge {f(stats.avg_edge)}",
-        f"Max DD      {f(stats.max_drawdown)}",
-        f"CLV         {stats.n_clv} trades · avg {f(stats.avg_clv)}",
-        f"            {clv_verdict(stats.n_clv, stats.clv_ci)}",
-        f"Calibration {cal}",
-        f"Lookahead   {result.lookahead_violations} violations",
+        f"Mkts   {result.markets_total} total · {result.markets_resolved} resolved",
+        f"       {result.markets_replayed} replayed",
+        f"Decis  {len(result.decisions)} ({enters} ENTER)",
+        f"Trades {stats.n_trades} settled · wins {stats.wins}",
+        f"Hit    {f(stats.hit_rate)}",
+        f"Net    {f(stats.net_pnl, 2)}",
+        f"Gross  {f(stats.gross_pnl, 2)} · fees {f(stats.fees, 2)}",
+        f"AvgRet {f(stats.avg_net_return)} · edge {f(stats.avg_edge)}",
+        f"MaxDD  {f(stats.max_drawdown)}",
+        f"CLV    {stats.n_clv} trades · avg {f(stats.avg_clv)}",
+        *wrap_verdict(clv_verdict(stats.n_clv, stats.clv_ci)),
+        "Calib",
+    ]
+    if rows:
+        lines += [
+            f" {len(rows)} mkts · Mod Brier {f(mb)}",
+            f" log loss {f(ml)}",
+            f" market Brier {f(kb)}",
+        ]
+    else:
+        lines.append(" n/a")
+    lines += [
+        f"Lookahead {result.lookahead_violations} violations",
         DIVIDER,
-        f"Verdict: {stats.verdict}",
+        *wrap_verdict(f"Verdict: {stats.verdict}"),
     ]
     return "\n".join(lines)
 
@@ -287,15 +313,40 @@ class CommandHandler:
         return int(str(chat_id)), self.handle_text(text)
 
 
+def push_alerts(
+    client: TelegramClient, watcher: AlertWatcher, allowed_chat_ids: frozenset[int]
+) -> int:
+    """Send new paper ENTER / settlement alerts to allowed chats. Returns sends."""
+    try:
+        alerts = watcher.poll()
+    except Exception as exc:  # never let the watcher stop the bot
+        log.warning("alert check failed: %s", type(exc).__name__)
+        return 0
+    if not allowed_chat_ids:
+        return 0
+    sent = 0
+    for text in alerts:
+        for chat_id in sorted(allowed_chat_ids):
+            try:
+                client.send_message(chat_id, pre(text))
+                sent += 1
+            except RuntimeError as exc:
+                log.warning("alert send failed: %s", redact(str(exc)))
+    return sent
+
+
 def run_polling(
     client: TelegramClient,
     handler: CommandHandler,
     max_polls: int | None = None,
     stop: Callable[[], bool] | None = None,
+    watcher: AlertWatcher | None = None,
 ) -> int:
     """Long-poll Telegram and answer authorized commands. Returns polls done."""
     offset: int | None = None
     polls = 0
+    if watcher is not None:
+        watcher.poll()  # set startup high-water marks; no alerts on restart
     while (max_polls is None or polls < max_polls) and not (stop and stop()):
         polls += 1
         try:
@@ -303,6 +354,8 @@ def run_polling(
         except RuntimeError as exc:
             log.warning("poll failed: %s", redact(str(exc), handler.config.token))
             continue
+        if watcher is not None:
+            push_alerts(client, watcher, handler.config.allowed_chat_ids)
         for update in updates:
             uid = update.get("update_id")
             if isinstance(uid, int):

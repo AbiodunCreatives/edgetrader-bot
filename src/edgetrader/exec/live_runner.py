@@ -22,12 +22,17 @@ from typing import Any
 from edgetrader.data.btc_feeds import check_disagreement, default_feeds
 from edgetrader.exec import receipts
 from edgetrader.exec.live_auto import (
+    BASE_STAKE_NGN,
+    HARD_DAILY_MAX_TRADES,
     HARD_DAILY_SPEND_NGN,
+    LOSS_STREAK_STOP,
+    BlockEvent,
     Candidate,
     LiveStore,
     capped_limit_price,
     check_live_gate,
     choose_candidate,
+    clamp_stake,
     risk_block_reasons,
     stake_ngn,
     window_close,
@@ -226,6 +231,57 @@ def _settle_notice(
     return Notice(settle_card(t), image, cap)
 
 
+def _block_notice(ev: BlockEvent) -> Notice:
+    pnl = ev.completed_pnl_ngn
+    pnl_txt = ("+" if pnl >= 0 else "-") + naira(abs(pnl))
+    record = f"{ev.completed_wins}W / {ev.completed_losses}L · {pnl_txt}"
+    if ev.kind == "auto_stop":
+        title, badge, tone = "5-Loss Auto-Stop", "Auto-Stopped", "red"
+        rows = [
+            ("Reason", f"{LOSS_STREAK_STOP} losses in a row after step-up"),
+            ("Status", "Auto-disarmed · paused"),
+            ("Stake", f"{naira(ev.old_stake_ngn)} → {naira(ev.new_stake_ngn)}"),
+            ("Block", f"#{ev.completed_block} · {record}"),
+            ("Re-arm", "Send /auto on (₦200 stake)"),
+        ]
+        text = (
+            f"🛑 5-LOSS AUTO-STOP\n{LOSS_STREAK_STOP} consecutive losses after stepping up. "
+            f"Auto-trading paused; stake back to {naira(ev.new_stake_ngn)}. "
+            "Send /auto on to re-arm."
+        )
+        caption = "🛑 Kairos auto-stopped after 5 losses in a row"
+    elif ev.kind == "step_up":
+        title, badge, tone = "Step-Up · New Block", "Step-Up", "green"
+        stake_txt = f"{naira(ev.old_stake_ngn)} → {naira(ev.new_stake_ngn)}"
+        rows = [
+            (f"Block #{ev.completed_block} Result", record),
+            ("New Block", f"#{ev.new_block} · 0 / 10 settled"),
+            ("Stake", stake_txt + (" (max)" if ev.at_ceiling else "")),
+            ("Stop Rule", f"{LOSS_STREAK_STOP} losses in a row → pause"),
+        ]
+        text = f"🟢 STEP-UP\nBlock #{ev.completed_block} profitable ({record}). "
+        text += f"Block #{ev.new_block} starts at {naira(ev.new_stake_ngn)} per trade."
+        caption = f"🟢 Kairos step-up · Block #{ev.new_block} at {naira(ev.new_stake_ngn)}/trade"
+    else:
+        title, badge, tone = "New Block", "New Block", "slate"
+        rows = [
+            (f"Block #{ev.completed_block} Result", record),
+            ("New Block", f"#{ev.new_block} · 0 / 10 settled"),
+            ("Stake", f"Stays at {naira(ev.new_stake_ngn)}"),
+        ]
+        text = f"NEW BLOCK\nBlock #{ev.completed_block} finished {record}. "
+        text += f"Block #{ev.new_block} starts at {naira(ev.new_stake_ngn)} per trade."
+        caption = f"Kairos · Block #{ev.new_block} at {naira(ev.new_stake_ngn)}/trade"
+    stamp = utc_now()
+
+    def image() -> bytes:
+        return receipts.action_receipt(
+            title=title, badge=badge, tone=tone, rows=rows, timestamp=stamp
+        )
+
+    return Notice(text, image, caption)
+
+
 class LiveAutoTrader:
     def __init__(
         self,
@@ -260,6 +316,29 @@ class LiveAutoTrader:
         self.last_skip = ""
         self.dry_windows: set[str] = set()
 
+    @property
+    def current_stake(self) -> Decimal:
+        """Stake for the next order: the persisted block stake, never above NGN 500."""
+        block = clamp_stake(self.store.block_state().block_stake_ngn)
+        if block <= BASE_STAKE_NGN and self.stake < BASE_STAKE_NGN:
+            return self.stake  # env lowered the base stake
+        return block
+
+    def _block_rows(self) -> list[tuple[str, str]]:
+        b = self.store.block_state()
+        pnl = b.block_pnl_ngn
+        pnl_txt = ("+" if pnl >= 0 else "-") + naira(abs(pnl))
+        rows = [
+            ("Block & Stake", f"Block #{b.block_number} · {naira(self.current_stake)}/trade"),
+            (
+                "Block Progress",
+                f"{b.block_trades_settled} / 10 settled · Block P&L {pnl_txt}",
+            ),
+        ]
+        if b.stepped_up:
+            rows.append(("Loss Streak", f"{b.consecutive_losses} / {LOSS_STREAK_STOP}"))
+        return rows
+
     # --- state -------------------------------------------------------------
 
     def arm(self) -> str:
@@ -278,8 +357,8 @@ class LiveAutoTrader:
             "Armed",
             "green",
             [
-                ("Status", f"Armed · placing {naira(self.stake)} orders"),
-                ("Stake", f"{naira(self.stake)}/trade"),
+                ("Status", f"Armed · placing {naira(self.current_stake)} orders"),
+                *self._block_rows(),
                 (
                     "Daily Cap",
                     f"{naira(self.store.day_spend(self._day()))} / {naira(HARD_DAILY_SPEND_NGN)}",
@@ -289,7 +368,12 @@ class LiveAutoTrader:
             ],
             "🟢 Kairos auto-trading armed",
         )
-        return "🟢 AUTO-TRADING ARMED\n₦200 per trade · ₦2,000/day cap"
+        b = self.store.block_state()
+        return (
+            "🟢 AUTO-TRADING ARMED\n"
+            f"Block #{b.block_number} · {naira(self.current_stake)} per trade · "
+            f"{naira(HARD_DAILY_SPEND_NGN)}/day cap"
+        )
 
     def disarm(self) -> str:
         self.armed = False
@@ -373,8 +457,13 @@ class LiveAutoTrader:
                 f"Auto    {'ARMED' if self.armed else 'disarmed'}",
                 f"Kill    {kill}",
                 f"Spent   {naira(self.store.day_spend(day))} / {naira(HARD_DAILY_SPEND_NGN)}",
-                f"Trades  {self.store.day_trades(day)} today (max 10)",
-                f"Stake   {naira(self.stake)} per trade",
+                f"Trades  {self.store.day_trades(day)} today (max {HARD_DAILY_MAX_TRADES})",
+                f"Stake   {naira(self.current_stake)} per trade",
+                f"Block   #{self.store.block_state().block_number} · "
+                f"{self.store.block_state().block_trades_settled}/10 settled · "
+                f"P&L {self.store.block_state().block_pnl_ngn:+,.0f}",
+                f"Losses  {self.store.block_state().consecutive_losses} in a row",
+                f"Daily   max {HARD_DAILY_MAX_TRADES} trades",
                 f"Open    {pos}",
                 f"Ask     {cents(self.min_ask)}–{cents(self.max_ask)} cheap filter",
             ]
@@ -390,7 +479,7 @@ class LiveAutoTrader:
         return f"{naira(self.store.day_spend(self._day()))} / {naira(HARD_DAILY_SPEND_NGN)}"
 
     def _trades_txt(self) -> str:
-        return f"{self.store.day_trades(self._day())} (max 10)"
+        return f"{self.store.day_trades(self._day())} (max {HARD_DAILY_MAX_TRADES})"
 
     def _position_txt(self) -> str:
         opens = self.store.open_trades()
@@ -453,7 +542,8 @@ class LiveAutoTrader:
             ("Daily Spend", self._spent_txt()),
             ("Trades Today", self._trades_txt()),
             ("Open Position", self._position_txt()),
-            ("Stake Cap", f"{naira(self.stake)}/trade"),
+            *self._block_rows(),
+            ("Daily Caps", f"{HARD_DAILY_MAX_TRADES} trades · {naira(HARD_DAILY_SPEND_NGN)}"),
             ("Filter", f"{cents(self.min_ask)}–{cents(self.max_ask)} ask"),
         ]
         self._set_action_receipt("Auto-Trader Status", badge, tone, rows, "📊 Kairos auto status")
@@ -608,10 +698,17 @@ class LiveAutoTrader:
             armed=self.armed,
             live_allowed=self.live_allowed,
             market_id=market.market_id,
-            stake=self.stake,
+            stake=self.current_stake,
             day_utc=day,
         )
         dry = not self.live_allowed
+        if not dry and self.read_client is not None:
+            try:
+                avail = self.read_client.balances().get("NGN")
+            except BayseTradingError:
+                avail = None  # unreadable: let Bayse reject cleanly if short
+            if avail is not None and avail < self.current_stake:
+                blocks.append("INSUFFICIENT_NGN_BALANCE")
         if dry:
             blocks = [b for b in blocks if b not in ("LIVE_GATE_CLOSED", "DISARMED")]
         if dry and market.market_id in self.dry_windows:
@@ -632,7 +729,7 @@ class LiveAutoTrader:
             "day_utc": day,
             "outcome_id": best.outcome_id,
             "side": best.side,
-            "stake_ngn": str(self.stake),
+            "stake_ngn": str(self.current_stake),
             "limit_price": str(best.limit_price),
             "model_p": str(best.p_side),
             "edge": str(best.edge),
@@ -650,7 +747,7 @@ class LiveAutoTrader:
         expires = close - timedelta(seconds=ORDER_EXPIRY_BEFORE_CLOSE_S)
         body = build_limit_buy(
             best.outcome_id,
-            self.stake,
+            Decimal(str(row["stake_ngn"])),
             best.limit_price,
             time_in_force="GTD",
             expires_at=expires.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -732,6 +829,10 @@ class LiveAutoTrader:
                     settled_at=now,
                 )
             )
+            for ev in self.store.record_block_settlement(pnl):
+                if ev.kind == "auto_stop":
+                    self.armed = False
+                self.outbox.append(_block_notice(ev))
 
 
 def run(

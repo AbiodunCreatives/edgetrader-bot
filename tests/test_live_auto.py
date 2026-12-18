@@ -198,13 +198,14 @@ def test_clean_state_allows_trade(store: LiveStore) -> None:
     assert reasons(store) == []
 
 
-def test_daily_2000_cap_and_trade_count(store: LiveStore) -> None:
-    for i in range(9):
+def test_daily_5000_cap_and_trade_count(store: LiveStore) -> None:
+    for i in range(19):
         add(store, f"m{i}")
     assert reasons(store) == []
-    add(store, "m9")
+    add(store, "m19")
     out = reasons(store)
-    assert "DAILY_SPEND_CAP" in out and "DAILY_TRADE_COUNT_CAP" in out
+    assert "DAILY_TRADE_COUNT_CAP" in out
+    # 10 trades no longer ends the day: a profitable block can start a second block
     # another day starts fresh
     assert reasons(store, day_utc="2026-12-19") == []
 
@@ -290,7 +291,7 @@ def test_api_keys_never_accepted_via_telegram(store: LiveStore) -> None:
 def test_status_and_balance_without_credentials(store: LiveStore) -> None:
     t = trader(store, live=False)
     status = t.handle_command("/auto_status")
-    assert "disarmed" in status and "₦2,000" in status
+    assert "disarmed" in status and "₦5,000" in status
     assert "not configured" in t.handle_command("/balance")
 
 
@@ -313,3 +314,126 @@ def test_cli_requires_telegram_config_unless_disabled(
     monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
     monkeypatch.delenv("TELEGRAM_ALLOWED_CHAT_IDS", raising=False)
     assert main(["live-auto", "--db", str(tmp_path / "l.db"), "--dry-run"]) == 2
+
+
+# --- 10-trade block step-up and 5-loss auto-stop -------------------------------
+
+
+def _settle_n(store: LiveStore, pnls: list[str]) -> list[Any]:
+    events: list[Any] = []
+    for p in pnls:
+        events += store.record_block_settlement(Decimal(p))
+    return events
+
+
+def test_block_defaults(store: LiveStore) -> None:
+    b = store.block_state()
+    assert (b.block_number, b.block_stake_ngn, b.block_trades_settled) == (1, Decimal("200"), 0)
+    assert not b.stepped_up
+
+
+def test_profitable_block_steps_up_and_caps_at_500(store: LiveStore) -> None:
+    ev = _settle_n(store, ["50"] * 10)
+    assert [e.kind for e in ev] == ["step_up"]
+    b = store.block_state()
+    assert (b.block_number, b.block_stake_ngn, b.block_trades_settled) == (2, Decimal("250"), 0)
+    assert b.block_pnl_ngn == 0 and b.stepped_up
+    for expected in ("300", "350", "400", "450", "500", "500"):
+        _settle_n(store, ["10"] * 10)
+        assert store.block_state().block_stake_ngn == Decimal(expected)
+    assert store.block_state().block_stake_ngn <= Decimal("500")
+
+
+def test_unprofitable_block_returns_to_base(store: LiveStore) -> None:
+    _settle_n(store, ["50"] * 10)  # block 2 at 250
+    ev = _settle_n(store, ["-10", "20"] + ["-10"] * 8)
+    assert ev[-1].kind == "new_block"
+    b = store.block_state()
+    assert b.block_number == 3 and b.block_stake_ngn == Decimal("200")
+    # exactly break-even is not profit
+    _settle_n(store, ["10", "-10"] + ["0"] * 8)
+    assert store.block_state().block_stake_ngn == Decimal("200")
+
+
+def test_five_losses_after_step_up_disarms_and_resets(store: LiveStore) -> None:
+    from edgetrader.exec.live_runner import LiveAutoTrader
+
+    _settle_n(store, ["50"] * 10)
+    assert store.block_state().block_stake_ngn == Decimal("250")
+    ev = _settle_n(store, ["-250"] * 4)
+    assert ev == []
+    ev = _settle_n(store, ["-250"])
+    assert [e.kind for e in ev] == ["auto_stop"]
+    b = store.block_state()
+    assert b.block_stake_ngn == Decimal("200") and b.consecutive_losses == 0
+    t = LiveAutoTrader(store=store, live_allowed=True)
+    assert t.current_stake == Decimal("200")
+
+
+def test_five_losses_at_base_does_not_stop(store: LiveStore) -> None:
+    ev = _settle_n(store, ["-200"] * 5)
+    assert ev == []
+    b = store.block_state()
+    assert b.consecutive_losses == 5 and b.block_stake_ngn == Decimal("200")
+
+
+def test_win_resets_loss_streak(store: LiveStore) -> None:
+    _settle_n(store, ["-10", "-10", "-10"])
+    assert store.block_state().consecutive_losses == 3
+    _settle_n(store, ["5"])
+    assert store.block_state().consecutive_losses == 0
+
+
+def test_block_state_persists_across_restart(tmp_path: Path) -> None:
+    p = tmp_path / "live.db"
+    s = LiveStore(p)
+    _settle_n(s, ["50"] * 10)
+    _settle_n(s, ["-1", "-1"])
+    s.close()
+    b = LiveStore(p).block_state()
+    assert b.block_number == 2 and b.block_stake_ngn == Decimal("250")
+    assert b.block_trades_settled == 2 and b.consecutive_losses == 2
+
+
+def test_stepped_stake_used_and_daily_caps_block(store: LiveStore) -> None:
+    from edgetrader.exec.live_runner import LiveAutoTrader
+
+    _settle_n(store, ["50"] * 10)
+    t = LiveAutoTrader(store=store, live_allowed=True)
+    assert t.current_stake == Decimal("250")
+    assert reasons(store, stake=Decimal("500")) == []
+    assert "STAKE_ABOVE_CAP" in reasons(store, stake=Decimal("501"))
+    # 10 trades of 200 = 2000 spent, still allowed under the 20-trade / 5000 cap
+    s2 = LiveStore(store.path.parent / "ten.db")
+    for i in range(10):
+        add(s2, f"t{i}")
+    assert reasons(s2) == []
+    # spend cap: 4800 spent + 250 stake exceeds 5000
+    now = to_iso(utc_now())
+    store.record_trade(
+        {
+            "market_id": "big",
+            "window_start_utc": now,
+            "day_utc": "2026-12-18",
+            "outcome_id": "o",
+            "side": "UP",
+            "stake_ngn": "4800",
+            "limit_price": "0.3",
+            "status": "filled",
+            "created_utc": now,
+            "updated_utc": now,
+            "settled": 1,
+        }
+    )
+    assert "DAILY_SPEND_CAP" in reasons(store, stake=Decimal("250"))
+
+
+def test_status_receipt_shows_block(store: LiveStore) -> None:
+    from edgetrader.exec.live_runner import LiveAutoTrader
+
+    _settle_n(store, ["50"] * 10)
+    t = LiveAutoTrader(store=store, live_allowed=True)
+    status = t.handle_command("/auto_status")
+    assert "Block   #2" in status and "₦250" in status
+    assert t.last_receipt is not None
+    t.last_receipt()

@@ -267,3 +267,27 @@ def test_send_photo_multipart_redacts_token() -> None:
     assert "SECRETTOKEN" not in str(exc.value)
     assert tr.kwargs["files"]["photo"][0] == "receipt.png"
     assert tr.kwargs["data"]["caption"] == "hello"
+
+
+def test_block_event_receipts_render() -> None:
+    from edgetrader.exec import live_runner
+    from edgetrader.exec.live_auto import BlockEvent
+
+    for kind in ("step_up", "new_block", "auto_stop"):
+        ev = BlockEvent(kind, 1, D("120"), 6, 4, 2, D(200), D(250))
+        notice = live_runner._block_notice(ev)
+        assert notice.image is not None
+        _check(notice.image())
+
+
+def test_long_block_progress_row_does_not_overlap(tmp_path: Path) -> None:
+    from edgetrader.exec.live_auto import LiveStore
+    from edgetrader.exec.live_runner import LiveAutoTrader
+
+    store = LiveStore(tmp_path / "live.db")
+    for _ in range(10):
+        store.record_block_settlement(D(50))
+    t = LiveAutoTrader(store=store, live_allowed=True)
+    t.handle_command("/auto_status")
+    assert t.last_receipt is not None
+    _check(t.last_receipt())

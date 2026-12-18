@@ -14,9 +14,14 @@ from pathlib import Path
 from typing import Any
 
 # Hard ceilings (code, not configurable upward from env or Telegram).
-HARD_MAX_STAKE_NGN = Decimal("200")
-HARD_DAILY_SPEND_NGN = Decimal("2000")
-HARD_DAILY_MAX_TRADES = 10
+HARD_MAX_STAKE_NGN = Decimal("200")  # base stake ceiling (env can only lower it)
+BASE_STAKE_NGN = Decimal("200")
+STEP_UP_NGN = Decimal("50")
+MAX_STEP_UP_STAKE_NGN = Decimal("500")  # absolute per-trade ceiling after step-ups
+BLOCK_SIZE = 10  # settled filled trades per block
+LOSS_STREAK_STOP = 5  # consecutive losses that auto-stop after a step-up
+HARD_DAILY_SPEND_NGN = Decimal("5000")
+HARD_DAILY_MAX_TRADES = 20
 HARD_MAX_TRADES_PER_WINDOW = 1
 HARD_MAX_OPEN_POSITIONS = 1
 MIN_ORDER_NGN = Decimal("100")  # Bayse NGN minimum order
@@ -233,6 +238,88 @@ class LiveStore:
             self.conn.execute("SELECT * FROM trades WHERE settled = 0 AND order_id IS NOT NULL")
         )
 
+    # --- 10-trade block / step-up state (persisted) ---------------------------
+
+    def block_state(self) -> BlockState:
+        stake = clamp_stake(Decimal(self._get("block_stake_ngn", str(BASE_STAKE_NGN))))
+        return BlockState(
+            block_number=int(self._get("block_number", "1")),
+            block_stake_ngn=stake,
+            block_trades_settled=int(self._get("block_trades_settled", "0")),
+            block_pnl_ngn=Decimal(self._get("block_pnl_ngn", "0")),
+            consecutive_losses=int(self._get("consecutive_losses", "0")),
+        )
+
+    def save_block_state(self, b: BlockState) -> None:
+        self._set("block_number", str(b.block_number))
+        self._set("block_stake_ngn", str(clamp_stake(b.block_stake_ngn)))
+        self._set("block_trades_settled", str(b.block_trades_settled))
+        self._set("block_pnl_ngn", str(b.block_pnl_ngn))
+        self._set("consecutive_losses", str(b.consecutive_losses))
+
+    def _block_record(self) -> tuple[int, int]:
+        return int(self._get("block_wins", "0")), int(self._get("block_losses", "0"))
+
+    def record_block_settlement(self, pnl: Decimal) -> list[BlockEvent]:
+        """Apply one settled, filled trade to the block state; returns events to announce."""
+        b = self.block_state()
+        wins, losses = self._block_record()
+        trades = b.block_trades_settled + 1
+        block_pnl = b.block_pnl_ngn + pnl
+        streak = b.consecutive_losses
+        if pnl > 0:
+            wins += 1
+            streak = 0
+        elif pnl < 0:
+            losses += 1
+            streak += 1
+        events: list[BlockEvent] = []
+        stake = b.block_stake_ngn
+        number = b.block_number
+        stopped = False
+        if stake > BASE_STAKE_NGN and streak >= LOSS_STREAK_STOP:
+            events.append(
+                BlockEvent(
+                    "auto_stop", number, block_pnl, wins, losses, number, stake, BASE_STAKE_NGN
+                )
+            )
+            stake = BASE_STAKE_NGN
+            streak = 0
+            stopped = True
+        if trades >= BLOCK_SIZE:
+            if block_pnl > 0 and not stopped:
+                new_stake = clamp_stake(stake + STEP_UP_NGN)
+                kind = "step_up"
+            elif block_pnl > 0:
+                new_stake, kind = stake, "new_block"  # auto-stopped: stay at base
+            else:
+                new_stake, kind = BASE_STAKE_NGN, "new_block"
+            events.append(
+                BlockEvent(
+                    kind,
+                    number,
+                    block_pnl,
+                    wins,
+                    losses,
+                    number + 1,
+                    stake,
+                    new_stake,
+                    at_ceiling=kind == "step_up" and new_stake == stake,
+                )
+            )
+            number, stake, trades, block_pnl, streak = (
+                number + 1,
+                new_stake,
+                0,
+                Decimal(0),
+                0,
+            )
+            wins = losses = 0
+        self.save_block_state(BlockState(number, stake, trades, block_pnl, streak))
+        self._set("block_wins", str(wins))
+        self._set("block_losses", str(losses))
+        return events
+
 
 def risk_block_reasons(
     store: LiveStore,
@@ -250,7 +337,7 @@ def risk_block_reasons(
         reasons.append("KILL_SWITCH")
     if not armed:
         reasons.append("DISARMED")
-    if stake > HARD_MAX_STAKE_NGN:
+    if stake > MAX_STEP_UP_STAKE_NGN:
         reasons.append("STAKE_ABOVE_CAP")
     if store.window_traded(market_id):
         reasons.append("WINDOW_ALREADY_TRADED")
@@ -265,3 +352,34 @@ def risk_block_reasons(
 
 def window_close(end: datetime) -> datetime:
     return end + timedelta(milliseconds=1) if end.microsecond >= 999_000 else end
+
+
+@dataclass(frozen=True)
+class BlockState:
+    block_number: int
+    block_stake_ngn: Decimal
+    block_trades_settled: int
+    block_pnl_ngn: Decimal
+    consecutive_losses: int
+
+    @property
+    def stepped_up(self) -> bool:
+        return self.block_stake_ngn > BASE_STAKE_NGN
+
+
+@dataclass(frozen=True)
+class BlockEvent:
+    kind: str  # "step_up" | "new_block" | "auto_stop"
+    completed_block: int
+    completed_pnl_ngn: Decimal
+    completed_wins: int
+    completed_losses: int
+    new_block: int
+    old_stake_ngn: Decimal
+    new_stake_ngn: Decimal
+    at_ceiling: bool = False
+
+
+def clamp_stake(stake: Decimal) -> Decimal:
+    """Per-trade stake is never above the NGN 500 step-up ceiling."""
+    return max(MIN_ORDER_NGN, min(stake, MAX_STEP_UP_STAKE_NGN))

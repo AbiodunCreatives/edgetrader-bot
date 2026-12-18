@@ -216,13 +216,23 @@ def _rows_box(card: Card, top: int, rows: Sequence[Row], boxed: bool) -> int:
     inset = 34 if boxed else 0
     for i, row in enumerate(rows):
         cy = y + row_h / 2
-        card.text((x0 + inset, cy), row.label, 30, MUTED, "regular", anchor="lm")
+        weight = "bold" if row.bold else "regular"
+        label_size, value_size = 30, 32
+        avail = (x1 - inset) - (x0 + inset) - 24  # keep a gap between label and value
+        while (
+            label_size > 20
+            and card.width_of(row.label, label_size) + card.width_of(row.value, value_size, weight)
+            > avail
+        ):
+            label_size -= 1
+            value_size -= 1
+        card.text((x0 + inset, cy), row.label, label_size, MUTED, "regular", anchor="lm")
         card.text(
             (x1 - inset, cy),
             row.value,
-            32,
+            value_size,
             row.color,
-            "bold" if row.bold else "regular",
+            weight,
             anchor="rm",
         )
         if i < len(rows) - 1:

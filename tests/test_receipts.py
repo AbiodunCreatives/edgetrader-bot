@@ -291,3 +291,44 @@ def test_long_block_progress_row_does_not_overlap(tmp_path: Path) -> None:
     t.handle_command("/auto_status")
     assert t.last_receipt is not None
     _check(t.last_receipt())
+
+
+def test_middots_are_removed_from_card_text() -> None:
+    assert receipts.clean("Block #2 · ₦250/trade") == "Block #2, ₦250/trade"
+    assert "·" not in receipts.clean("a·b")
+
+
+def test_block_minimal_geometry_only() -> None:
+    from pathlib import Path
+
+    import edgetrader.exec.receipts as mod
+
+    src = Path(mod.__file__).read_text()
+    assert "rounded_rectangle" not in src
+    assert "ellipse" not in src
+    assert receipts.WHITE == (255, 255, 255)
+    assert receipts.INK == (10, 10, 10)
+
+
+CASE_LIST = list(CASES)
+
+
+@pytest.mark.parametrize("name", CASE_LIST)
+def test_receipts_use_white_canvas_and_black_hero(name: str) -> None:
+    img = _check(CASES[name]()).convert("RGB")
+    assert img.getpixel((5, 5)) == (255, 255, 255)
+    colors = img.getcolors(maxcolors=1_000_000) or []
+    palette = {c for _, c in colors}
+    assert (10, 10, 10) in palette
+    # old navy header is gone
+    assert (23, 52, 120) not in palette
+
+
+def test_live_runner_receipt_strings_render_without_middots() -> None:
+    from edgetrader.exec import live_runner
+    from edgetrader.exec.live_auto import BlockEvent
+
+    for kind in ("step_up", "new_block", "auto_stop"):
+        n = live_runner._block_notice(BlockEvent(kind, 1, D("120"), 6, 4, 2, D(200), D(250)))
+        assert n.image is not None
+        _check(n.image())

@@ -1,0 +1,329 @@
+"""Telegram Bot API client and paper-only ops command handling (M7).
+
+* Credentials come only from the environment (``TELEGRAM_BOT_TOKEN``,
+  ``TELEGRAM_ALLOWED_CHAT_IDS``); they are never hard-coded or logged.
+* Strict chat-ID allowlist; an empty allowlist rejects everyone (fail closed).
+* No command can place orders or change the trading mode. The only writes are
+  the M5 kill switch (``/kill``, ``/unkill confirm``).
+"""
+
+from __future__ import annotations
+
+import html
+import logging
+import os
+import re
+import sqlite3
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Protocol, cast
+
+from edgetrader.telegram.cards import DIVIDER, kill_alert, pre
+from edgetrader.telegram.views import latest_card, open_ro, positions_text, status_text
+
+log = logging.getLogger("edgetrader.telegram")
+
+_TOKEN_RE = re.compile(r"\d{5,}:[A-Za-z0-9_-]{20,}")
+
+HELP_TEXT = "\n".join(
+    [
+        "KAIROS · COMMANDS  (PAPER)",
+        DIVIDER,
+        "/status      recorder & paper DB health, bankroll, kill switch",
+        "/positions   open paper positions",
+        "/last        latest decision as an Option 3 card",
+        "/report      backtest / CLV / calibration verdict (read-only)",
+        "/kill <why>  trip the kill switch",
+        "/unkill confirm   clear the kill switch (confirmation required)",
+        "/help        this list",
+        "",
+        "Paper only: no command places real orders or switches to live trading.",
+    ]
+)
+
+
+def redact(text: str, token: str | None = None) -> str:
+    """Remove a bot token (and anything shaped like one) from text."""
+    if token:
+        text = text.replace(token, "[REDACTED]")
+    return _TOKEN_RE.sub("[REDACTED]", text)
+
+
+@dataclass(frozen=True)
+class TelegramConfig:
+    token: str | None
+    allowed_chat_ids: frozenset[int]
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> TelegramConfig:
+        env = os.environ if env is None else env
+        token = (env.get("TELEGRAM_BOT_TOKEN") or "").strip() or None
+        ids: set[int] = set()
+        for part in (env.get("TELEGRAM_ALLOWED_CHAT_IDS") or "").replace(";", ",").split(","):
+            part = part.strip()
+            if not part:
+                continue
+            try:
+                ids.add(int(part))
+            except ValueError:
+                log.warning("ignoring a non-numeric entry in TELEGRAM_ALLOWED_CHAT_IDS")
+        return cls(token=token, allowed_chat_ids=frozenset(ids))
+
+    def is_allowed(self, chat_id: object) -> bool:
+        if not self.allowed_chat_ids:
+            return False
+        try:
+            return int(str(chat_id)) in self.allowed_chat_ids
+        except (TypeError, ValueError):
+            return False
+
+
+class Transport(Protocol):
+    def post(self, url: str, json: dict[str, Any], timeout: float) -> Any: ...
+
+
+class TelegramClient:
+    """Minimal Bot API client over httpx (inject a transport in tests)."""
+
+    def __init__(self, token: str, transport: Transport | None = None) -> None:
+        self._token = token
+        if transport is None:
+            import httpx
+
+            self._transport: Transport = cast(Transport, httpx.Client())
+        else:
+            self._transport = transport
+
+    def __repr__(self) -> str:
+        return "TelegramClient(token=[REDACTED])"
+
+    def _call(self, method: str, payload: dict[str, Any], timeout: float = 35.0) -> Any:
+        url = f"https://api.telegram.org/bot{self._token}/{method}"
+        try:
+            response = self._transport.post(url, json=payload, timeout=timeout)
+            data = response.json()
+        except Exception as exc:  # network errors may embed the URL (and token)
+            raise RuntimeError(
+                redact(f"Telegram {method} failed: {type(exc).__name__}: {exc}", self._token)
+            ) from None
+        if not isinstance(data, dict) or not data.get("ok"):
+            desc = data.get("description") if isinstance(data, dict) else "bad response"
+            raise RuntimeError(redact(f"Telegram {method} error: {desc}", self._token))
+        return data.get("result")
+
+    def get_updates(self, offset: int | None, timeout: int = 25) -> list[dict[str, Any]]:
+        payload: dict[str, Any] = {"timeout": timeout, "allowed_updates": ["message"]}
+        if offset is not None:
+            payload["offset"] = offset
+        result = self._call("getUpdates", payload, timeout=timeout + 10)
+        return list(result or [])
+
+    def send_message(self, chat_id: int, text: str, html: bool = True) -> None:
+        payload: dict[str, Any] = {"chat_id": chat_id, "text": text}
+        if html:
+            payload["parse_mode"] = "HTML"
+        self._call("sendMessage", payload, timeout=20.0)
+
+
+ReportFn = Callable[[Path], str]
+
+
+def report_text(db_path: Path, bankroll: Decimal = Decimal("1000"), min_trades: int = 100) -> str:
+    """Concise M6 replay report; always keeps the honest small-sample verdict."""
+    from edgetrader.backtest.replay import BacktestConfig, run_backtest
+    from edgetrader.model.calibration import brier_score, log_loss
+    from edgetrader.report.metrics import clv_verdict, summarize_trades
+
+    conn = open_ro(db_path)
+    try:
+        result = run_backtest(conn, BacktestConfig(bankroll=bankroll))
+    finally:
+        conn.close()
+    trades = [t for t in result.trades if t.settled_at is not None]
+    stats = summarize_trades(
+        pnls=[t.pnl for t in trades],
+        costs=[t.cost for t in trades],
+        fees=[t.fee for t in trades],
+        wins=[bool(t.won) for t in trades],
+        edges=[t.edge for t in trades],
+        clvs=[t.clv for t in trades],
+        equity_curve=[v for _, v in result.equity_curve] or [result.bankroll_start],
+        min_trades=min_trades,
+    )
+
+    def f(x: Any, n: int = 4) -> str:
+        return "n/a" if x is None else f"{float(x):.{n}f}"
+
+    first: dict[str, Any] = {}
+    for d in result.decisions:
+        if d.p_up is not None and d.outcome_up is not None and d.market_id not in first:
+            first[d.market_id] = d
+    rows = list(first.values())
+    cal = "n/a"
+    if rows:
+        mb = brier_score([d.p_up for d in rows], [d.outcome_up for d in rows])
+        ml = log_loss([d.p_up for d in rows], [d.outcome_up for d in rows])
+        mk = [d for d in rows if d.market_p_up is not None]
+        kb = brier_score([d.market_p_up for d in mk], [d.outcome_up for d in mk]) if mk else None
+        cal = f"{len(rows)} mkts · model Brier {f(mb)} · log loss {f(ml)} · market Brier {f(kb)}"
+
+    enters = sum(1 for d in result.decisions if d.action == "ENTER")
+    lines = [
+        "KAIROS · EDGE REPORT  (replay, read-only)",
+        DIVIDER,
+        f"Markets     {result.markets_total} total · {result.markets_resolved} resolved · "
+        f"{result.markets_replayed} replayed",
+        f"Decisions   {len(result.decisions)} ({enters} ENTER)",
+        f"Trades      {stats.n_trades} settled · wins {stats.wins} · hit rate {f(stats.hit_rate)}",
+        f"Net P&L     {f(stats.net_pnl, 2)} (gross {f(stats.gross_pnl, 2)}, "
+        f"fees {f(stats.fees, 2)})",
+        f"Avg return  {f(stats.avg_net_return)} · avg edge {f(stats.avg_edge)}",
+        f"Max DD      {f(stats.max_drawdown)}",
+        f"CLV         {stats.n_clv} trades · avg {f(stats.avg_clv)}",
+        f"            {clv_verdict(stats.n_clv, stats.clv_ci)}",
+        f"Calibration {cal}",
+        f"Lookahead   {result.lookahead_violations} violations",
+        DIVIDER,
+        f"Verdict: {stats.verdict}",
+    ]
+    return "\n".join(lines)
+
+
+class CommandHandler:
+    def __init__(
+        self,
+        db_path: Path,
+        config: TelegramConfig,
+        kill_flag_path: Path,
+        report_fn: ReportFn = report_text,
+    ) -> None:
+        self.db_path = db_path
+        self.config = config
+        self.kill_flag_path = kill_flag_path
+        self.report_fn = report_fn
+
+    def _read(self, fn: Callable[[sqlite3.Connection], str | None]) -> str:
+        if not self.db_path.exists():
+            return f"Database not found: {self.db_path.name}"
+        conn = open_ro(self.db_path)
+        try:
+            return fn(conn) or "No decisions recorded yet."
+        except sqlite3.DatabaseError as exc:
+            return f"Cannot read database: {exc}"
+        finally:
+            conn.close()
+
+    def _kill(self, reason: str) -> str:
+        from edgetrader.risk.kill_switch import KillSwitch
+        from edgetrader.store import db
+
+        if not self.db_path.exists():
+            return f"Database not found: {self.db_path.name}"
+        conn = db.connect(self.db_path)
+        try:
+            state = KillSwitch(conn, self.kill_flag_path).trip(reason)
+        finally:
+            conn.close()
+        return kill_alert(state.tripped, state.reason, state.tripped_at_utc, state.source)
+
+    def _unkill(self, args: list[str]) -> str:
+        from edgetrader.risk.kill_switch import KillSwitch
+        from edgetrader.store import db
+
+        if [a.lower() for a in args] != ["confirm"]:
+            return "Not cleared. To clear the kill switch send exactly:\n/unkill confirm"
+        if not self.db_path.exists():
+            return f"Database not found: {self.db_path.name}"
+        conn = db.connect(self.db_path)
+        try:
+            state = KillSwitch(conn, self.kill_flag_path).clear()
+        finally:
+            conn.close()
+        return kill_alert(state.tripped, state.reason, state.tripped_at_utc, state.source)
+
+    def handle_text(self, text: str) -> str:
+        parts = text.strip().split()
+        if not parts:
+            return HELP_TEXT
+        cmd = parts[0].lower().split("@", 1)[0]
+        args = parts[1:]
+        if cmd in ("/start", "/help"):
+            return HELP_TEXT
+        if cmd == "/status":
+            return pre(self._read(lambda c: status_text(c, self.db_path, self.kill_flag_path)))
+        if cmd == "/positions":
+            return pre(self._read(positions_text))
+        if cmd == "/last":
+            return pre(self._read(lambda c: latest_card(c, self.kill_flag_path)))
+        if cmd == "/report":
+            if not self.db_path.exists():
+                return f"Database not found: {self.db_path.name}"
+            try:
+                return pre(self.report_fn(self.db_path))
+            except sqlite3.DatabaseError as exc:
+                return f"Cannot read database: {exc}"
+        if cmd == "/kill":
+            reason = " ".join(args).strip() or "manual kill from Telegram"
+            return pre(self._kill(reason[:200]))
+        if cmd == "/unkill":
+            return pre(self._unkill(args))
+        return "Unknown command.\n\n" + HELP_TEXT
+
+    def handle_update(self, update: Mapping[str, Any]) -> tuple[int, str] | None:
+        """Return (chat_id, reply) for an authorized message, else None (ignored)."""
+        message = update.get("message")
+        if not isinstance(message, Mapping):
+            return None
+        chat = message.get("chat")
+        chat_id = chat.get("id") if isinstance(chat, Mapping) else None
+        if not self.config.is_allowed(chat_id):
+            log.warning("ignored message from unauthorized chat")
+            return None
+        text = message.get("text")
+        if not isinstance(text, str):
+            return None
+        return int(str(chat_id)), self.handle_text(text)
+
+
+def run_polling(
+    client: TelegramClient,
+    handler: CommandHandler,
+    max_polls: int | None = None,
+    stop: Callable[[], bool] | None = None,
+) -> int:
+    """Long-poll Telegram and answer authorized commands. Returns polls done."""
+    offset: int | None = None
+    polls = 0
+    while (max_polls is None or polls < max_polls) and not (stop and stop()):
+        polls += 1
+        try:
+            updates = client.get_updates(offset)
+        except RuntimeError as exc:
+            log.warning("poll failed: %s", redact(str(exc), handler.config.token))
+            continue
+        for update in updates:
+            uid = update.get("update_id")
+            if isinstance(uid, int):
+                offset = uid + 1
+            reply = handler.handle_update(update)
+            if reply is None:
+                continue
+            try:
+                client.send_message(reply[0], reply[1])
+            except RuntimeError as exc:
+                log.warning("send failed: %s", redact(str(exc), handler.config.token))
+    return polls
+
+
+def preview(db_path: Path, kill_flag_path: Path) -> str:
+    """Offline preview: latest card, /status and /report, read-only."""
+    handler = CommandHandler(db_path, TelegramConfig(None, frozenset()), kill_flag_path)
+    blocks = []
+    for cmd in ("/last", "/status", "/positions", "/report"):
+        text = handler.handle_text(cmd)
+        if text.startswith("<pre>") and text.endswith("</pre>"):
+            text = html.unescape(text[5:-6])
+        blocks.append(f"=== {cmd} ===\n{text}")
+    return "\n\n".join(blocks)

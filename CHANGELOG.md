@@ -4,6 +4,23 @@ All notable changes to the Python rebuild are recorded here.
 
 ## [Unreleased] - rebuild/v2-python
 
+### M7: Kairos Telegram ops bot, Option 3 cards (2026-12-18)
+
+Added:
+- `telegram/cards.py`: locked-in Option 3 (Signal-First Minimalist, blue
+  accent) card. ENTER and PASS share the same fixed lines; missing values
+  render as `n/a` and are never invented. Kill-switch alert text.
+- `telegram/views.py`: read-only (`mode=ro`) status, positions and latest
+  decision views; tolerates recorder databases from before schema v2.
+- `telegram/bot.py`: minimal httpx Bot API client with long polling, env-only
+  `TELEGRAM_BOT_TOKEN` / `TELEGRAM_ALLOWED_CHAT_IDS`, strict chat allowlist
+  (fail closed when empty), token redaction in errors and logs, commands
+  `/start`, `/help`, `/status`, `/positions`, `/last`, `/report`,
+  `/kill <reason>`, `/unkill confirm`. Paper-only: no order or live-mode
+  commands; the only writes are the M5 kill switch.
+- `edgetrader telegram --db ... [--preview|--dry-run]`.
+- `tests/test_telegram.py`.
+
 ### M6: Replay backtest, closing-line value and edge report (2026-12-18)
 
 Added:

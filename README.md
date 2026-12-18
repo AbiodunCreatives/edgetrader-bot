@@ -1,6 +1,6 @@
 # edgetrader-bot
 
-## Status: Python rebuild in progress (Milestone M6)
+## Status: Python rebuild in progress (Milestone M7)
 
 Following the Phase 0 audit (`AUDIT.md`), the project is being **rebuilt on a clean
 Python 3.11+ skeleton** targeting **Bayse Market**, for **BTC Up/Down 15-minute**
@@ -22,7 +22,8 @@ deleted.
 | M4 | Decision engine, paper broker, decision journal | Done on branch `rebuild/v2-python` |
 | M5 | Hard-coded risk controls + kill switch | Done on branch `rebuild/v2-python` |
 | M6 | Replay backtest, CLV and edge report | Done on branch `rebuild/v2-python` |
-| M7–M8 | Telegram reports / gated live | Not started |
+| M7 | Kairos Telegram ops bot (Option 3 cards, paper-only) | Done on branch `rebuild/v2-python` |
+| M8 | Gated live trading | Not started |
 
 ## Layout (rebuild)
 
@@ -158,3 +159,15 @@ does not need a warm-up period.
 
 The previous README described a Telegram prediction-market copilot (grammY,
 Express, Supabase, Redis, Anthropic). That code remains unchanged in the repo.
+
+## Kairos Telegram ops bot (M7, paper-only)
+
+Set `TELEGRAM_BOT_TOKEN` (from @BotFather) and `TELEGRAM_ALLOWED_CHAT_IDS`
+(comma-separated chat IDs) in the environment; never commit them. An empty
+allowlist refuses to start and ignores every chat. Then run
+`edgetrader telegram --db <paper-or-recorder db>`. Commands: `/status`,
+`/positions`, `/last` (Option 3 card), `/report`, `/kill <reason>`,
+`/unkill confirm`, `/help`. No command can place orders or enable live trading.
+`edgetrader telegram --db <db> --preview` renders the messages offline,
+read-only, without a token.
+

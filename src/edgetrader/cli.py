@@ -10,6 +10,7 @@ The other subcommands report "not implemented" until their milestone.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import logging
 import sys
 from collections.abc import Sequence
@@ -110,6 +111,15 @@ def build_parser() -> argparse.ArgumentParser:
     kill.add_argument("action", choices=("on", "off", "status"))
     kill.add_argument("--db", type=Path, default=None, help="SQLite path (default from config)")
     kill.add_argument("--reason", default="manual", help="reason recorded when turning on")
+
+    tg = sub.add_parser("telegram", help="Kairos Telegram ops bot (paper-only)")
+    tg.add_argument("--db", type=Path, default=None, help="SQLite path (default from config)")
+    tg.add_argument(
+        "--preview",
+        "--dry-run",
+        action="store_true",
+        help="offline read-only preview of /last, /status, /positions and /report",
+    )
 
     for name, milestone in _FUTURE_COMMANDS.items():
         sub.add_parser(name, help=f"not implemented yet ({milestone})")
@@ -565,6 +575,48 @@ def _run_backtest_or_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_telegram(args: argparse.Namespace) -> int:
+    from edgetrader.logging_setup import setup_logging
+    from edgetrader.telegram.bot import (
+        CommandHandler,
+        TelegramClient,
+        TelegramConfig,
+        preview,
+        run_polling,
+    )
+
+    settings = load_settings()
+    db_path = args.db or settings.journal_db_path
+    if args.preview:
+        if not db_path.exists():
+            print(f"database not found: {db_path}", file=sys.stderr)
+            return 1
+        print(preview(db_path, settings.kill_switch_path))
+        return 0
+    config = TelegramConfig.from_env()
+    if not config.token:
+        print(
+            "TELEGRAM_BOT_TOKEN is not set; use --preview for an offline preview", file=sys.stderr
+        )
+        return 2
+    if not config.allowed_chat_ids:
+        print(
+            "TELEGRAM_ALLOWED_CHAT_IDS is empty; refusing to start (fail closed)",
+            file=sys.stderr,
+        )
+        return 2
+    setup_logging(settings.log_level)
+    handler = CommandHandler(db_path, config, settings.kill_switch_path)
+    client = TelegramClient(config.token)
+    logging.getLogger("edgetrader.telegram").info(
+        "kairos telegram bot started (paper-only)",
+        extra={"allowed_chats": len(config.allowed_chat_ids)},
+    )
+    with contextlib.suppress(KeyboardInterrupt):
+        run_polling(client, handler)
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     command: str = args.command
@@ -595,6 +647,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if command == "kill":
         return _run_kill(args)
+
+    if command == "telegram":
+        return _run_telegram(args)
 
     if command in ("backtest", "report"):
         return _run_backtest_or_report(args)

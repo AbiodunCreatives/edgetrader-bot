@@ -55,37 +55,46 @@
     <p class="hero-foot" id="h-foot"></p>
   </section>
 
-  <section class="metrics" aria-label="Paper account and recorder">
+  <section class="metrics" aria-label="Performance scorecard">
     <div class="metric">
-      <p class="metric-value" id="m-bank">…</p>
-      <p class="metric-label">Paper bankroll</p>
-      <p class="metric-note" id="m-bank-note"></p>
+      <p class="metric-value" id="s-calls">…</p>
+      <p class="metric-label">Calls fired</p>
+      <p class="metric-note" id="s-calls-note"></p>
     </div>
     <div class="metric">
-      <p class="metric-value" id="m-exp">…</p>
-      <p class="metric-label">Exposure, cap 20%</p>
-      <p class="metric-note" id="m-exp-note"></p>
+      <p class="metric-value" id="s-correct">…</p>
+      <p class="metric-label">Correct calls</p>
+      <p class="metric-note" id="s-correct-note"></p>
     </div>
     <div class="metric">
-      <p class="metric-value" id="m-gap">…</p>
-      <p class="metric-label">Feed gap, halt above 20 bps</p>
-      <p class="metric-note" id="m-gap-note"></p>
+      <p class="metric-value" id="s-pnl">…</p>
+      <p class="metric-label">Net P&amp;L, paper</p>
+      <p class="metric-note" id="s-pnl-note"></p>
     </div>
     <div class="metric">
-      <p class="metric-value" id="m-rec">…</p>
-      <p class="metric-label">48-hour recorder</p>
+      <p class="metric-value" id="s-sys">…</p>
+      <p class="metric-label">System and 48-hour recorder</p>
       <div class="progress" role="progressbar" aria-label="Recorder progress" aria-valuemin="0" aria-valuemax="100" id="m-rec-bar"><span></span></div>
-      <p class="metric-note" id="m-rec-note"></p>
+      <p class="metric-note" id="s-sys-note"></p>
     </div>
   </section>
 
-  <div class="tabs" role="tablist" aria-label="Dashboard views">
-    <button role="tab" id="tab-feed" aria-controls="panel-feed" aria-selected="true" type="button">Decision feed</button>
-    <button role="tab" id="tab-rec" aria-controls="panel-rec" aria-selected="false" tabindex="-1" type="button">Recorder &amp; calibration</button>
-    <button role="tab" id="tab-risk" aria-controls="panel-risk" aria-selected="false" tabindex="-1" type="button">Risk guardrails</button>
-  </div>
+  <section class="calls" aria-labelledby="calls-h">
+    <h2 class="section-h" id="calls-h">Trade calls</h2>
+    <hr class="rule">
+    <p class="call-empty" id="calls-empty" hidden></p>
+    <div class="table-wrap" id="calls-wrap" hidden>
+      <table class="decisions calls-table">
+        <thead>
+          <tr><th scope="col">Opened (WAT)</th><th scope="col">Window</th><th scope="col">Side</th><th scope="col" class="num">Entry</th><th scope="col" class="num">Fee</th><th scope="col" class="num">Stake</th><th scope="col">Outcome</th><th scope="col" class="num">P&amp;L</th></tr>
+        </thead>
+        <tbody id="call-rows"></tbody>
+      </table>
+    </div>
+    <dl class="rows calls-totals" id="calls-totals"></dl>
+  </section>
 
-  <section role="tabpanel" id="panel-feed" aria-labelledby="tab-feed" tabindex="0">
+  <section class="feed" id="panel-feed" aria-label="Decision feed">
     <h2 class="section-h">BTC price, Coinbase spot</h2>
     <hr class="rule">
     <figure class="chart">
@@ -117,6 +126,11 @@
     </div>
     <p class="empty" id="rows-empty" hidden>No decisions match this filter.</p>
   </section>
+
+  <div class="tabs" role="tablist" aria-label="More detail">
+    <button role="tab" id="tab-rec" aria-controls="panel-rec" aria-selected="false" type="button">Recorder &amp; calibration</button>
+    <button role="tab" id="tab-risk" aria-controls="panel-risk" aria-selected="false" type="button">Risk guardrails</button>
+  </div>
 
   <section role="tabpanel" id="panel-rec" aria-labelledby="tab-rec" tabindex="0" hidden>
     <h2 class="section-h">Recording progress</h2>

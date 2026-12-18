@@ -63,19 +63,69 @@
     text("h-foot", foot);
   }
 
-  function renderMetrics(d) {
-    var p = d.paper || {}, r = d.recorder || {};
-    text("m-bank", money(p.bankroll_current));
-    text("m-bank-note", "Start " + money(p.bankroll_start) + ", day " + money(p.day_pnl, true));
-    text("m-exp", (p.exposure_pct === null || p.exposure_pct === undefined ? NA : p.exposure_pct.toFixed(1) + "%"));
-    text("m-exp-note", money(p.exposure_usd) + " in " + int(p.open_positions) + " open position" + (p.open_positions === 1 ? "" : "s"));
-    text("m-gap", p.feed_gap_bps === null || p.feed_gap_bps === undefined ? NA : p.feed_gap_bps.toFixed(1) + " bps");
-    text("m-gap-note", p.feed_gap_bps !== null && p.feed_gap_bps !== undefined && p.feed_gap_bps > 20 ? "Above the 20 bps halt" : "Feeds agree within the limit");
-    text("m-rec", (r.pct_complete === undefined ? NA : r.pct_complete.toFixed(1) + "%"));
+  function hm(hours) {
+    if (hours === null || hours === undefined || isNaN(hours)) return NA;
+    var mins = Math.round(hours * 60);
+    return Math.floor(mins / 60) + "h " + String(mins % 60).padStart(2, "0") + "m";
+  }
+  function signedPctPoints(v) {
+    if (v === null || v === undefined || isNaN(v)) return NA;
+    return (v < 0 ? "\u2212" : "+") + Math.abs(v).toFixed(2) + "%";
+  }
+
+  function renderScorecard(d) {
+    var perf = d.performance || {}, p = d.paper || {}, r = d.recorder || {};
+    var fired = perf.calls_fired !== undefined ? perf.calls_fired : p.enters;
+    text("s-calls", int(fired));
+    text("s-calls-note", int(perf.open_calls || 0) + " open, " + int(perf.passes !== undefined ? perf.passes : p.passes) +
+      " passes across " + int(perf.windows_watched !== undefined ? perf.windows_watched : p.windows) + " windows");
+    var settled = perf.settled_calls || 0;
+    text("s-correct", int(perf.correct_calls || 0) + " / " + int(settled));
+    text("s-correct-note", settled > 0 && perf.win_rate_pct !== null && perf.win_rate_pct !== undefined
+      ? perf.win_rate_pct.toFixed(1) + "% win rate, " + int(perf.wrong_calls || 0) + " wrong"
+      : "Win rate: \u2014 until a call settles");
+    text("s-pnl", money(perf.total_pnl_usd || 0, true));
+    text("s-pnl-note", signedPctPoints(perf.total_pnl_pct || 0) + " on " + money(perf.bankroll_start || 1000) +
+      " bankroll, Day " + money(perf.day_pnl_usd || 0, true));
+    var age = d.updated_at_epoch_ms ? (Date.now() - d.updated_at_epoch_ms) / 1000 : 0;
+    var live = state.source === "live" && age <= 180;
+    text("s-sys", live ? "Live" : (state.source === "bundled" ? "Offline" : "Stale"));
     var bar = $("m-rec-bar");
     bar.setAttribute("aria-valuenow", String(r.pct_complete || 0));
     bar.firstElementChild.style.width = Math.max(0, Math.min(100, r.pct_complete || 0)) + "%";
-    text("m-rec-note", num(r.elapsed_hours, 1) + " of " + int(r.target_hours) + " hours recorded");
+    var gap = p.feed_gap_bps === null || p.feed_gap_bps === undefined ? NA : p.feed_gap_bps.toFixed(1) + " bps";
+    var kill = p.kill_switch && p.kill_switch.tripped ? "Kill switch tripped" : "Kill switch clear";
+    text("s-sys-note", hm(r.elapsed_hours) + " of " + int(r.target_hours) + "h recorded. Feed gap " + gap + ", " + kill);
+  }
+
+  function renderCalls(d) {
+    var perf = d.performance || {};
+    var calls = perf.calls || [];
+    var empty = $("calls-empty"), wrap = $("calls-wrap");
+    if (!calls.length) {
+      var fired = perf.calls_fired || 0;
+      var hurdle = perf.edge_hurdle !== null && perf.edge_hurdle !== undefined ? (perf.edge_hurdle * 100).toFixed(1) + "%" : "its edge hurdle";
+      empty.hidden = false;
+      wrap.hidden = true;
+      empty.innerHTML = fired === 0
+        ? "<strong>0 calls fired yet.</strong> Kairos only fires when net edge after Bayse fees clears " + esc(hurdle) + " with enough book depth."
+        : "<strong>" + int(fired) + " call" + (fired === 1 ? "" : "s") + " fired.</strong> No paper position has been recorded yet.";
+    } else {
+      empty.hidden = true;
+      wrap.hidden = false;
+      $("call-rows").innerHTML = calls.map(function (c) {
+        var pnl = c.status === "OPEN" ? c.unrealized_pnl_usd : c.realized_pnl_usd;
+        return "<tr><td class=\"t\">" + esc(c.opened_at_wat ? hms(c.opened_at_wat) : NA) + "</td><td class=\"window\">" + esc(c.window || NA) +
+          "</td><td class=\"side\">" + esc(c.side || NA) + "</td><td class=\"num entry\" data-label=\"Entry\">" + cents(c.entry_price) +
+          "</td><td class=\"num fee\" data-label=\"Fee\">" + money(c.fee_usd) + "</td><td class=\"num stake\" data-label=\"Stake\">" + money(c.stake_usd) +
+          "</td><td class=\"outcome\"><span class=\"outcome-tag outcome-" + esc(String(c.status).toLowerCase()) + "\">" + esc(c.status) + "</span></td>" +
+          "<td class=\"num pnl\" data-label=\"P&amp;L\">" + (pnl === null || pnl === undefined ? NA : money(pnl, true)) + (c.status === "OPEN" && pnl !== null && pnl !== undefined ? " open" : "") + "</td></tr>";
+      }).join("");
+    }
+    $("calls-totals").innerHTML =
+      row(money(perf.realized_pnl_usd || 0, true), "Realized P&L", int(perf.settled_calls || 0) + " settled, " + int(perf.open_calls || 0) + " open") +
+      row(perf.unrealized_pnl_usd === null || perf.unrealized_pnl_usd === undefined ? NA : money(perf.unrealized_pnl_usd, true), "Unrealized P&L on open calls", "Marked at the latest best bid") +
+      row(money(perf.total_fees_usd || 0), "Fees paid, paper", "Bayse taker fees are charged in shares");
   }
 
   function renderSpark(d) {
@@ -176,7 +226,7 @@
     state.data = d;
     var stamp = hms(d.updated_at_wat);
     text("updated", "Updated " + stamp + " WAT");
-    renderHero(d); renderMetrics(d); renderSpark(d); renderBars(d); renderRows(d); renderRecorder(d); renderRisk(d);
+    renderHero(d); renderScorecard(d); renderCalls(d); renderSpark(d); renderBars(d); renderRows(d); renderRecorder(d); renderRisk(d);
     var age = d.updated_at_epoch_ms ? (Date.now() - d.updated_at_epoch_ms) / 1000 : 0;
     var msg = "";
     if (state.source === "bundled") msg = "Live feed unavailable. Showing the snapshot bundled at deploy time.";
@@ -207,13 +257,14 @@
   // Tabs
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role="tab"]'));
   function selectTab(tab) {
+    // Secondary panels: clicking the open tab closes it again.
+    var close = tab && tab.getAttribute("aria-selected") === "true";
     tabs.forEach(function (t) {
-      var on = t === tab;
+      var on = !close && t === tab;
       t.setAttribute("aria-selected", on ? "true" : "false");
-      t.tabIndex = on ? 0 : -1;
       $(t.getAttribute("aria-controls")).hidden = !on;
     });
-    try { history.replaceState(null, "", "#" + tab.id.replace("tab-", "")); } catch (e) {}
+    try { history.replaceState(null, "", close || !tab ? location.pathname : "#" + tab.id.replace("tab-", "")); } catch (e) {}
   }
   tabs.forEach(function (t, i) {
     t.addEventListener("click", function () { selectTab(t); });

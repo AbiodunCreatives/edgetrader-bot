@@ -258,6 +258,152 @@ def build_paper(c):
     }
 
 
+def build_performance(c, paper, recorder_conn=None):
+    """Scorecard of fired paper calls and P&L, computed from the paper database copy."""
+    t = tables(c)
+    markets = {r["market_id"]: dict(r) for r in c.execute("SELECT * FROM markets")} if "markets" in t else {}
+    start = paper.get("bankroll_start") or START_BANKROLL
+
+    fees_by_pos = {}
+    first_fill = {}
+    total_fees = 0.0
+    if "fills" in t and "orders" in t:
+        for r in c.execute(
+            "SELECT o.market_id, o.outcome_id, f.fee, f.filled_ts_utc FROM fills f "
+            "JOIN orders o ON o.order_id = f.order_id WHERE o.mode = 'paper' ORDER BY f.filled_ts_utc"
+        ):
+            key = (r[0], r[1])
+            fee = fnum(r[2]) or 0.0
+            fees_by_pos[key] = fees_by_pos.get(key, 0.0) + fee
+            total_fees += fee
+            first_fill.setdefault(key, r[3])
+
+    def latest_bid(outcome_id):
+        for conn in (c, recorder_conn):
+            if conn is None or "book_snapshots" not in tables(conn):
+                continue
+            row = conn.execute(
+                "SELECT best_bid FROM book_snapshots WHERE outcome_id=? AND best_bid IS NOT NULL "
+                "ORDER BY received_ts_utc DESC LIMIT 1",
+                (outcome_id,),
+            ).fetchone()
+            if row is not None and fnum(row[0]) is not None:
+                return fnum(row[0])
+        return None
+
+    calls = []
+    realized = 0.0
+    unrealized = 0.0
+    unrealized_known = True
+    open_calls = settled = correct = wrong = 0
+    now = datetime.now(UTC)
+    day_start = now.astimezone(WAT).replace(hour=0, minute=0, second=0, microsecond=0)
+    day_pnl = 0.0
+    if "positions" in t:
+        cols = {r[1] for r in c.execute("PRAGMA table_info(positions)")}
+        has_settled = {"settled", "cost", "payout"} <= cols
+        for p in c.execute("SELECT * FROM positions WHERE mode = 'paper' ORDER BY id DESC"):
+            p = dict(p)
+            size = fnum(p.get("size")) or 0.0
+            cost = fnum(p.get("cost"))
+            if cost is None:
+                cost = size * (fnum(p.get("avg_price")) or 0.0)
+            is_settled = bool(p.get("settled")) if has_settled else False
+            payout = fnum(p.get("payout")) if has_settled else None
+            m = markets.get(p["market_id"], {})
+            if m.get("up_outcome_id") == p["outcome_id"]:
+                side = "Up"
+            elif m.get("down_outcome_id") == p["outcome_id"]:
+                side = "Down"
+            else:
+                side = None
+            ws, we = parse(m.get("window_start_utc")), parse(m.get("window_end_utc"))
+            window = None
+            if ws and we:
+                window = ws.astimezone(WAT).strftime("%d %b %H:%M") + " to " + we.astimezone(WAT).strftime("%H:%M")
+            key = (p["market_id"], p["outcome_id"])
+            opened = first_fill.get(key)
+            pnl = None
+            unreal = None
+            settled_at = None
+            if is_settled:
+                settled += 1
+                pnl = (payout or 0.0) - cost
+                realized += pnl
+                if pnl > 0:
+                    correct += 1
+                    status = "WON"
+                else:
+                    wrong += 1
+                    status = "LOST"
+                w = parse(p.get("updated_ts_utc"))
+                if w and w >= day_start:
+                    day_pnl += pnl
+                settled_at = wat(w)
+            else:
+                if size <= 0:
+                    continue
+                open_calls += 1
+                status = "OPEN"
+                bid = latest_bid(p["outcome_id"])
+                if bid is not None:
+                    unreal = size * bid - cost
+                    unrealized += unreal
+                else:
+                    unrealized_known = False
+            calls.append({
+                "id": p["id"],
+                "window": window,
+                "side": side,
+                "opened_at_wat": wat(parse(opened)) if opened else None,
+                "entry_price": rnd(fnum(p.get("avg_price"))),
+                "fee_usd": round(fees_by_pos.get(key, 0.0), 4),
+                "stake_usd": round(cost, 2),
+                "shares": rnd(size),
+                "status": status,
+                "realized_pnl_usd": round(pnl, 2) if pnl is not None else None,
+                "unrealized_pnl_usd": round(unreal, 2) if unreal is not None else None,
+                "settled_at_wat": settled_at,
+            })
+
+    total_pnl = realized + (unrealized if unrealized_known else 0.0)
+    hurdle = None
+    for d in paper.get("recent_decisions") or []:
+        if d.get("edge_hurdle") is not None:
+            hurdle = d["edge_hurdle"]
+            break
+    if hurdle is None and "decisions" in t:
+        for r in c.execute("SELECT inputs_json FROM decisions ORDER BY id DESC LIMIT 200"):
+            try:
+                h = fnum(json.loads(r[0] or "{}").get("edge_hurdle"))
+            except ValueError:
+                h = None
+            if h is not None:
+                hurdle = rnd(h)
+                break
+    return {
+        "calls_fired": paper.get("enters", 0),
+        "passes": paper.get("passes", 0),
+        "total_decisions": paper.get("total_decisions", 0),
+        "windows_watched": paper.get("windows", 0),
+        "open_calls": open_calls,
+        "settled_calls": settled,
+        "correct_calls": correct,
+        "wrong_calls": wrong,
+        "win_rate_pct": round(correct / settled * 100, 1) if settled else None,
+        "bankroll_start": round(start, 2),
+        "bankroll_current": round(start + realized, 2),
+        "total_pnl_usd": round(total_pnl, 2),
+        "total_pnl_pct": round(total_pnl / start * 100, 2) if start else None,
+        "day_pnl_usd": round(day_pnl, 2),
+        "realized_pnl_usd": round(realized, 2),
+        "unrealized_pnl_usd": round(unrealized, 2) if unrealized_known else None,
+        "total_fees_usd": round(total_fees, 4),
+        "edge_hurdle": hurdle,
+        "calls": calls[:30],
+    }
+
+
 def run_cli(args, timeout=90):
     try:
         p = subprocess.run([str(CLI), *args], capture_output=True, text=True, timeout=timeout,
@@ -363,6 +509,7 @@ def build(heavy=True, cache=None):
         rc = snapshot_copy(RECORDER_DB, rc_path)
         try:
             paper = build_paper(pc)
+            performance = build_performance(pc, paper, rc)
             recorder, summary = build_recorder(rc, rc_path, heavy=heavy, cache=cache)
         finally:
             pc.close()
@@ -374,6 +521,7 @@ def build(heavy=True, cache=None):
         "mode": "PAPER",
         "live_trading_enabled": False,
         "paper": paper,
+        "performance": performance,
         "recorder": recorder,
         "guardrails": GUARDRAILS,
     }

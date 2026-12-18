@@ -166,3 +166,29 @@ table.decisions td.reasons { color: var(--muted); min-width: 180px; }
   table.decisions td.num::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); font-weight: 400; }
   table.decisions td.reasons { grid-column: 1 / -1; font-size: 13px; }
 }
+
+/* Performance scorecard and trade calls */
+.metric-value { font-variant-numeric: tabular-nums; }
+.calls { padding-top: var(--s6); }
+.call-empty { font-size: 16px; padding: var(--s2) 0 var(--s4); max-width: 65ch; border-bottom: 1px solid var(--ink); }
+.call-empty strong { font-weight: 700; }
+.calls-totals { margin-top: 0; }
+.calls-table td.outcome { font-weight: 700; }
+.outcome-tag { display: inline-block; border: var(--border); padding: 0 6px; font-size: 13px; font-weight: 700; }
+.outcome-won { background: var(--ink); color: var(--on-ink); }
+.feed { display: block; }
+
+@media (min-width: 720px) {
+  .tabs { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 719px) {
+  table.calls-table tr { grid-template-columns: auto auto 1fr; }
+  table.calls-table td.window { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+  table.calls-table td.num { grid-row: 3; }
+  table.calls-table td.entry { grid-column: 1; }
+  table.calls-table td.stake { grid-column: 2; }
+  table.calls-table td.pnl { grid-column: 3; }
+  table.calls-table td.fee { grid-row: 4; grid-column: 1; }
+  table.calls-table td.outcome { grid-row: 4; grid-column: 2 / -1; }
+}

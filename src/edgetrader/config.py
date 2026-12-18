@@ -42,9 +42,9 @@ class Settings(BaseSettings):
     asset: str = "BTC"
     market_window_minutes: int = 15
 
-    # Bayse API base URL. Left empty on purpose: the official endpoint(s) must be
-    # verified from Bayse's documentation in M2 before use. Do not guess.
-    bayse_api_url: str = ""
+    # Bayse public REST API base URL, verified in M2 from official docs:
+    # https://docs.bayse.markets/api-reference/introduction
+    bayse_api_url: str = "https://relay.bayse.markets"
     bayse_api_key: SecretStr | None = None
 
     journal_db_path: Path = Path("data/edgetrader.db")

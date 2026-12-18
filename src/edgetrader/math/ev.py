@@ -105,4 +105,3 @@ def price_shift(p_entry: Number, p_close: Number) -> PriceShift:
     d_entry = Decimal(1) / entry
     d_close = Decimal(1) / close
     return PriceShift(shift=close - entry, ratio=d_entry / d_close - Decimal(1))
-

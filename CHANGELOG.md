@@ -4,6 +4,52 @@ All notable changes to the Python rebuild are recorded here.
 
 ## [Unreleased] - rebuild/v2-python
 
+### M2: Bayse discovery, BTC feeds, SQLite recorder (2026-12-18)
+
+Verified Bayse rules are in `docs/BAYSE_RULES.md`.
+
+Added:
+- `docs/BAYSE_RULES.md`: verified Bayse BTC 15-minute market discovery, price-to-beat,
+  Chainlink 60-second TWAP resolution (ties resolve Up), fee formula, minimum order,
+  currencies, order book access, and the missing geoblock endpoint.
+- `venue/base.py`: `VenueAdapter` interface (`get_markets`, `get_book`, `place_order`,
+  `cancel`, `get_open_orders`, `get_positions`, `get_fee_rate`, `check_availability`)
+  plus `MarketInfo`, `OrderBook` and `Availability`.
+- `venue/bayse.py`: read-only public REST adapter. Market discovery, order books,
+  fee rate from `feePercentage`, and a startup availability check. Trading methods
+  raise `NotImplementedError` (live trading is M8, behind hard gates).
+- `data/discovery.py`: active and next BTC 15-minute Up/Down markets.
+- `data/btc_feeds.py`: Coinbase and Kraken public BTC spot feeds, with UTC receive
+  timestamps and venue timestamps where the feed provides one (Kraken does not).
+  Cross-feed disagreement is flagged above a configurable bps threshold.
+- `data/recorder.py` and `edgetrader record`: polls books, BTC ticks, metadata and
+  final outcomes into SQLite. Options: `--db`, `--interval`, `--duration`,
+  `--discovery-interval`, `--outcomes-interval`, `--disagreement-bps`, `--depth`.
+  Structured JSON logs.
+- `store/db.py`: SQLite schema version 1 (`markets`, `book_snapshots`, `btc_ticks`,
+  `feed_checks`, `decisions`, `orders`, `fills`, `positions`, `outcomes`,
+  `model_runs`), idempotent upserts, timezone-aware UTC ISO timestamps.
+- `math/fees.py`: `bayse_taker_fee` using Bayse's published formula, which differs
+  from the spec's Polymarket-style formula.
+- `timeutil.py`, `logging_setup.py`.
+- Tests from real captured Bayse payloads in `tests/fixtures/`.
+
+Changed:
+- `BAYSE_API_URL` default is now the verified base `https://relay.bayse.markets`.
+- `.gitignore`: `data/` became `/data/` so the `src/edgetrader/data/` package is tracked.
+
+Live read-only smoke test (`edgetrader record --interval 2 --duration 25`,
+17:49 UTC / 18:49 WAT): 21 markets, 48 book snapshots, 24 BTC ticks (12 Coinbase,
+12 Kraken), 12 feed checks, 0 disagreements, 19 outcomes, 0 errors.
+
+Verification: `pytest` (95 passed), `ruff check src tests`, `mypy src tests` clean
+on Python 3.11 and 3.13.
+
+Open for later milestones:
+- Tick size is not published; confirm before placing orders.
+- YES/NO -> Up/Down mapping is inferred.
+- No geoblock endpoint was found; the availability check only proves reachability.
+
 ### M1: Python skeleton, core math, tests, CI (2026-12-18)
 
 Decisions confirmed after Phase 0: rebuild on a clean skeleton and port the good
@@ -44,7 +90,7 @@ Not changed: all legacy TypeScript files are kept untouched.
 Verification: `pytest` (59 passed), `ruff check src tests`, `mypy src tests`
 all clean on Python 3.11 and 3.13.
 
-### Open questions for M2
+### Open questions for M2 (answered in M2; see docs/BAYSE_RULES.md)
 - Bayse Market: does it list BTC Up/Down 15-minute markets, and at which
   official API endpoints? Verify from Bayse's official docs; do not reuse the
   legacy bot's endpoints without checking.

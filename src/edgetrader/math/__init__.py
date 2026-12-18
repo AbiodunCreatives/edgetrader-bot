@@ -12,7 +12,13 @@ from edgetrader.math.ev import (
     ev,
     price_shift,
 )
-from edgetrader.math.fees import ev_maker, ev_taker, taker_fee, taker_fee_per_share
+from edgetrader.math.fees import (
+    bayse_taker_fee,
+    ev_maker,
+    ev_taker,
+    taker_fee,
+    taker_fee_per_share,
+)
 from edgetrader.math.kelly import fractional_kelly, kelly, kelly_stake_fraction
 from edgetrader.math.normalize import (
     PowerResult,
@@ -26,6 +32,7 @@ from edgetrader.math.odds import american_to_decimal, breakeven, probability_to_
 from edgetrader.math.stats import required_sample
 
 __all__ = [
+    "bayse_taker_fee",
     "CrossVenueLock",
     "PowerResult",
     "PriceShift",

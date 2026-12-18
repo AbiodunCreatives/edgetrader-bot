@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="robots" content="noindex">
+<title>Kairos BTC 15M live chart</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/Poppins-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/Poppins-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/chart.css">
+<script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+</head>
+<body>
+<main class="wrap" id="main">
+
+  <header class="bar">
+    <p class="brand"><span class="wordmark">KAIROS</span><span class="brand-sub">BTC 15M</span></p>
+    <div class="bar-right">
+      <span class="countdown" id="countdown" aria-label="Time left in this 15-minute window">--:--</span>
+      <button class="btn" id="refresh" type="button">Refresh</button>
+    </div>
+  </header>
+
+  <p class="window-line" id="window-line">Window …</p>
+
+  <section class="prices" aria-label="BTC price">
+    <div class="price price-spot">
+      <p class="label">BTC spot</p>
+      <p class="value big" id="spot">—</p>
+    </div>
+    <div class="price">
+      <p class="label">Price to beat</p>
+      <p class="value" id="beat">—</p>
+    </div>
+    <div class="price">
+      <p class="label">Difference</p>
+      <p class="value" id="delta">—</p>
+    </div>
+  </section>
+
+  <section class="chart-card" aria-labelledby="chart-h">
+    <div class="chart-head">
+      <h1 id="chart-h">BTC price this window</h1>
+      <p class="chart-note" id="chart-note"></p>
+    </div>
+    <div class="chart-box" id="chart-box">
+      <svg id="chart" role="img" aria-label="BTC price during the current 15-minute window, against the price to beat"></svg>
+      <p class="chart-empty" id="chart-empty" hidden>Chart data unavailable right now.</p>
+    </div>
+  </section>
+
+  <section class="odds" aria-label="Bayse live odds and Kairos model">
+    <div class="odd">
+      <p class="odd-side up">Up</p>
+      <dl>
+        <div><dt>Bayse ask</dt><dd id="up-ask">—</dd></div>
+        <div><dt>Kairos model</dt><dd id="up-model">—</dd></div>
+      </dl>
+    </div>
+    <div class="odd">
+      <p class="odd-side down">Down</p>
+      <dl>
+        <div><dt>Bayse ask</dt><dd id="down-ask">—</dd></div>
+        <div><dt>Kairos model</dt><dd id="down-model">—</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="signal" aria-labelledby="signal-h">
+    <div class="signal-top">
+      <h2 id="signal-h">Kairos signal</h2>
+      <p class="signal-verdict" id="verdict">—</p>
+    </div>
+    <dl class="signal-rows">
+      <div><dt>Net edge after Bayse fees</dt><dd id="edge">—</dd></div>
+      <div><dt>Last decision</dt><dd id="decision">—</dd></div>
+    </dl>
+    <a class="signal-link" href="/" target="_blank" rel="noopener">Open full dashboard</a>
+  </section>
+
+  <p class="foot" id="foot" role="status" aria-live="polite">Loading live data…</p>
+</main>
+<script src="/chart.js" defer></script>
+</body>
+</html>

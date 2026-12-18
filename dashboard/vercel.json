@@ -22,5 +22,11 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/chart",
+      "destination": "/chart.html"
+    }
   ]
 }

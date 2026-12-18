@@ -230,7 +230,7 @@
     var age = d.updated_at_epoch_ms ? (Date.now() - d.updated_at_epoch_ms) / 1000 : 0;
     var msg = "";
     if (state.source === "bundled") msg = "Live feed unavailable. Showing the snapshot bundled at deploy time.";
-    else if (age > 180) msg = "Snapshot is " + Math.round(age / 60) + " minutes old. The publisher on the box may have stopped.";
+    else if (age > 180) msg = "Snapshot is " + Math.round(age / 60) + " minutes old. Waiting for the next live sync.";
     text("status", msg);
   }
 

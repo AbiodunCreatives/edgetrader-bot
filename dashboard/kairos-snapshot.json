@@ -1,6 +1,6 @@
 {
- "updated_at_wat": "2026-12-18 20:58:30 WAT",
- "updated_at_epoch_ms": 1797623910300,
+ "updated_at_wat": "2026-12-18 21:31:34 WAT",
+ "updated_at_epoch_ms": 1797625894233,
  "mode": "PAPER",
  "live_trading_enabled": false,
  "paper": {
@@ -18,80 +18,54 @@
    "status": "Clear",
    "reason": null
   },
-  "total_decisions": 480,
+  "total_decisions": 573,
   "enters": 0,
-  "passes": 480,
-  "windows": 5,
+  "passes": 573,
+  "windows": 7,
   "first_decision_wat": "2026-12-18 19:45:24 WAT",
   "latest_decision": {
-   "id": 480,
-   "timestamp_wat": "2026-12-18 20:58:27 WAT",
+   "id": 573,
+   "timestamp_wat": "2026-12-18 21:31:30 WAT",
    "action": "PASS",
-   "side": "Up",
+   "side": "Down",
    "stake": 0.0,
-   "model_prob": 0.9828,
-   "ask": 0.99,
-   "fee": 0.0495,
-   "ask_plus_fee": 1.0395,
-   "net_edge": -0.0567,
+   "model_prob": 0.5414,
+   "ask": 0.53,
+   "fee": 0.0265,
+   "ask_plus_fee": 0.5565,
+   "net_edge": -0.0151,
    "edge_hurdle": 0.105,
-   "beat": 45659.64,
-   "spot": 45754.42,
-   "spread": 0.98,
-   "seconds_to_expiry": 93.0,
-   "window_wat": "20:45 to 20:59",
-   "market": "btc-up-or-down-15m-1797623100000",
+   "beat": 45625.52,
+   "spot": 45619.11,
+   "spread": 0.03,
+   "seconds_to_expiry": 809.0,
+   "window_wat": "21:30 to 21:44",
+   "market": "btc-up-or-down-15m-1797625800000",
    "reasons": [
     "NEGATIVE_EV",
     "EDGE_BELOW_HURDLE",
-    "SPREAD_TOO_WIDE",
     "ZERO_STAKE"
    ]
   },
   "recent_decisions": [
    {
-    "id": 480,
-    "timestamp_wat": "2026-12-18 20:58:27 WAT",
-    "action": "PASS",
-    "side": "Up",
-    "stake": 0.0,
-    "model_prob": 0.9828,
-    "ask": 0.99,
-    "fee": 0.0495,
-    "ask_plus_fee": 1.0395,
-    "net_edge": -0.0567,
-    "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45754.42,
-    "spread": 0.98,
-    "seconds_to_expiry": 93.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
-     "NEGATIVE_EV",
-     "EDGE_BELOW_HURDLE",
-     "SPREAD_TOO_WIDE",
-     "ZERO_STAKE"
-    ]
-   },
-   {
-    "id": 479,
-    "timestamp_wat": "2026-12-18 20:58:20 WAT",
+    "id": 573,
+    "timestamp_wat": "2026-12-18 21:31:30 WAT",
     "action": "PASS",
     "side": "Down",
     "stake": 0.0,
-    "model_prob": 0.1088,
-    "ask": 0.12,
-    "fee": 0.01056,
-    "ask_plus_fee": 0.13056,
-    "net_edge": -0.0217,
+    "model_prob": 0.5414,
+    "ask": 0.53,
+    "fee": 0.0265,
+    "ask_plus_fee": 0.5565,
+    "net_edge": -0.0151,
     "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45714.19,
+    "beat": 45625.52,
+    "spot": 45619.11,
     "spread": 0.03,
-    "seconds_to_expiry": 99.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
+    "seconds_to_expiry": 809.0,
+    "window_wat": "21:30 to 21:44",
+    "market": "btc-up-or-down-15m-1797625800000",
     "reasons": [
      "NEGATIVE_EV",
      "EDGE_BELOW_HURDLE",
@@ -99,388 +73,421 @@
     ]
    },
    {
-    "id": 478,
-    "timestamp_wat": "2026-12-18 20:58:14 WAT",
-    "action": "PASS",
-    "side": null,
-    "stake": 0.0,
-    "model_prob": 0.833,
-    "ask": null,
-    "fee": null,
-    "ask_plus_fee": null,
-    "net_edge": null,
-    "edge_hurdle": null,
-    "beat": 45659.64,
-    "spot": 45704.81,
-    "spread": null,
-    "seconds_to_expiry": 105.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
-     "NO_ASK"
-    ]
-   },
-   {
-    "id": 477,
-    "timestamp_wat": "2026-12-18 20:58:08 WAT",
+    "id": 572,
+    "timestamp_wat": "2026-12-18 21:31:24 WAT",
     "action": "PASS",
     "side": "Down",
     "stake": 0.0,
-    "model_prob": 0.2559,
-    "ask": 0.17,
-    "fee": 0.01411,
-    "ask_plus_fee": 0.18411,
-    "net_edge": 0.0718,
+    "model_prob": 0.5735,
+    "ask": 0.53,
+    "fee": 0.0265,
+    "ask_plus_fee": 0.5565,
+    "net_edge": 0.017,
     "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45691.76,
-    "spread": 0.04,
-    "seconds_to_expiry": 111.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
+    "beat": 45625.52,
+    "spot": 45613.95,
+    "spread": 0.03,
+    "seconds_to_expiry": 815.0,
+    "window_wat": "21:30 to 21:44",
+    "market": "btc-up-or-down-15m-1797625800000",
     "reasons": [
      "EDGE_BELOW_HURDLE",
      "INSUFFICIENT_DEPTH"
     ]
    },
    {
-    "id": 476,
-    "timestamp_wat": "2026-12-18 20:58:02 WAT",
+    "id": 571,
+    "timestamp_wat": "2026-12-18 21:31:18 WAT",
     "action": "PASS",
     "side": "Down",
     "stake": 0.0,
-    "model_prob": 0.317,
+    "model_prob": 0.6004,
+    "ask": 0.57,
+    "fee": 0.0285,
+    "ask_plus_fee": 0.5985,
+    "net_edge": 0.0019,
+    "edge_hurdle": 0.105,
+    "beat": 45625.52,
+    "spot": 45609.25,
+    "spread": 0.03,
+    "seconds_to_expiry": 822.0,
+    "window_wat": "21:30 to 21:44",
+    "market": "btc-up-or-down-15m-1797625800000",
+    "reasons": [
+     "EDGE_BELOW_HURDLE"
+    ]
+   },
+   {
+    "id": 570,
+    "timestamp_wat": "2026-12-18 21:31:12 WAT",
+    "action": "PASS",
+    "side": "Down",
+    "stake": 0.0,
+    "model_prob": 0.5925,
+    "ask": 0.58,
+    "fee": 0.029,
+    "ask_plus_fee": 0.609,
+    "net_edge": -0.0165,
+    "edge_hurdle": 0.105,
+    "beat": 45625.52,
+    "spot": 45609.25,
+    "spread": 0.03,
+    "seconds_to_expiry": 828.0,
+    "window_wat": "21:30 to 21:44",
+    "market": "btc-up-or-down-15m-1797625800000",
+    "reasons": [
+     "NEGATIVE_EV",
+     "EDGE_BELOW_HURDLE",
+     "ZERO_STAKE"
+    ]
+   },
+   {
+    "id": 569,
+    "timestamp_wat": "2026-12-18 21:31:06 WAT",
+    "action": "PASS",
+    "side": "Down",
+    "stake": 0.0,
+    "model_prob": 0.5939,
+    "ask": 0.58,
+    "fee": 0.029,
+    "ask_plus_fee": 0.609,
+    "net_edge": -0.0151,
+    "edge_hurdle": 0.105,
+    "beat": 45625.52,
+    "spot": 45607.57,
+    "spread": 0.03,
+    "seconds_to_expiry": 834.0,
+    "window_wat": "21:30 to 21:44",
+    "market": "btc-up-or-down-15m-1797625800000",
+    "reasons": [
+     "NEGATIVE_EV",
+     "EDGE_BELOW_HURDLE",
+     "ZERO_STAKE"
+    ]
+   },
+   {
+    "id": 568,
+    "timestamp_wat": "2026-12-18 21:31:00 WAT",
+    "action": "PASS",
+    "side": "Down",
+    "stake": 0.0,
+    "model_prob": 0.5478,
+    "ask": 0.53,
+    "fee": 0.0265,
+    "ask_plus_fee": 0.5565,
+    "net_edge": -0.0087,
+    "edge_hurdle": 0.105,
+    "beat": 45625.52,
+    "spot": 45618.25,
+    "spread": 0.03,
+    "seconds_to_expiry": 840.0,
+    "window_wat": "21:30 to 21:44",
+    "market": "btc-up-or-down-15m-1797625800000",
+    "reasons": [
+     "NEGATIVE_EV",
+     "EDGE_BELOW_HURDLE",
+     "ZERO_STAKE"
+    ]
+   },
+   {
+    "id": 567,
+    "timestamp_wat": "2026-12-18 21:30:53 WAT",
+    "action": "PASS",
+    "side": null,
+    "stake": 0.0,
+    "model_prob": 0.4196,
+    "ask": null,
+    "fee": null,
+    "ask_plus_fee": null,
+    "net_edge": null,
+    "edge_hurdle": null,
+    "beat": 45625.52,
+    "spot": 45613.1,
+    "spread": null,
+    "seconds_to_expiry": 846.0,
+    "window_wat": "21:30 to 21:44",
+    "market": "btc-up-or-down-15m-1797625800000",
+    "reasons": [
+     "TOO_FAR_FROM_EXPIRY"
+    ]
+   },
+   {
+    "id": 566,
+    "timestamp_wat": "2026-12-18 21:30:47 WAT",
+    "action": "PASS",
+    "side": null,
+    "stake": 0.0,
+    "model_prob": 0.4283,
+    "ask": null,
+    "fee": null,
+    "ask_plus_fee": null,
+    "net_edge": null,
+    "edge_hurdle": null,
+    "beat": 45625.52,
+    "spot": 45612.35,
+    "spread": null,
+    "seconds_to_expiry": 852.0,
+    "window_wat": "21:30 to 21:44",
+    "market": "btc-up-or-down-15m-1797625800000",
+    "reasons": [
+     "TOO_FAR_FROM_EXPIRY"
+    ]
+   },
+   {
+    "id": 565,
+    "timestamp_wat": "2026-12-18 21:08:36 WAT",
+    "action": "PASS",
+    "side": null,
+    "stake": 0.0,
+    "model_prob": 0.2916,
+    "ask": null,
+    "fee": null,
+    "ask_plus_fee": null,
+    "net_edge": null,
+    "edge_hurdle": null,
+    "beat": 45701.7,
+    "spot": 45659.38,
+    "spread": null,
+    "seconds_to_expiry": 384.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
+    "reasons": [
+     "NO_ASK"
+    ]
+   },
+   {
+    "id": 564,
+    "timestamp_wat": "2026-12-18 21:08:29 WAT",
+    "action": "PASS",
+    "side": "Up",
+    "stake": 0.0,
+    "model_prob": 0.3283,
     "ask": 0.28,
     "fee": 0.02016,
     "ask_plus_fee": 0.30016,
-    "net_edge": 0.0169,
+    "net_edge": 0.0281,
     "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45684.11,
+    "beat": 45701.7,
+    "spot": 45666.93,
     "spread": 0.03,
-    "seconds_to_expiry": 117.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
+    "seconds_to_expiry": 390.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
     "reasons": [
      "EDGE_BELOW_HURDLE",
      "INSUFFICIENT_DEPTH"
     ]
    },
    {
-    "id": 475,
-    "timestamp_wat": "2026-12-18 20:57:56 WAT",
+    "id": 563,
+    "timestamp_wat": "2026-12-18 21:06:57 WAT",
+    "action": "PASS",
+    "side": "Up",
+    "stake": 0.0,
+    "model_prob": 0.3689,
+    "ask": 0.37,
+    "fee": 0.02331,
+    "ask_plus_fee": 0.39331,
+    "net_edge": -0.0244,
+    "edge_hurdle": 0.105,
+    "beat": 45701.7,
+    "spot": 45672.01,
+    "spread": 0.03,
+    "seconds_to_expiry": 483.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
+    "reasons": [
+     "NEGATIVE_EV",
+     "EDGE_BELOW_HURDLE",
+     "ZERO_STAKE"
+    ]
+   },
+   {
+    "id": 562,
+    "timestamp_wat": "2026-12-18 21:06:51 WAT",
     "action": "PASS",
     "side": "Down",
     "stake": 0.0,
-    "model_prob": 0.3462,
-    "ask": 0.34,
-    "fee": 0.02244,
-    "ask_plus_fee": 0.36244,
-    "net_edge": -0.0163,
+    "model_prob": 0.6945,
+    "ask": 0.67,
+    "fee": 0.0335,
+    "ask_plus_fee": 0.7035,
+    "net_edge": -0.009,
     "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45680.98,
-    "spread": 0.03,
-    "seconds_to_expiry": 124.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
+    "beat": 45701.7,
+    "spot": 45656.72,
+    "spread": 0.07,
+    "seconds_to_expiry": 489.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
     "reasons": [
      "NEGATIVE_EV",
-     "EDGE_BELOW_HURDLE",
-     "ZERO_STAKE"
-    ]
-   },
-   {
-    "id": 474,
-    "timestamp_wat": "2026-12-18 20:57:50 WAT",
-    "action": "PASS",
-    "side": "Up",
-    "stake": 0.0,
-    "model_prob": 0.6118,
-    "ask": 0.6,
-    "fee": 0.03,
-    "ask_plus_fee": 0.63,
-    "net_edge": -0.0182,
-    "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45675.65,
-    "spread": 0.03,
-    "seconds_to_expiry": 130.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
-     "NEGATIVE_EV",
-     "EDGE_BELOW_HURDLE",
-     "ZERO_STAKE"
-    ]
-   },
-   {
-    "id": 473,
-    "timestamp_wat": "2026-12-18 20:57:44 WAT",
-    "action": "PASS",
-    "side": "Down",
-    "stake": 0.0,
-    "model_prob": 0.3234,
-    "ask": 0.33,
-    "fee": 0.02211,
-    "ask_plus_fee": 0.35211,
-    "net_edge": -0.0287,
-    "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45686.47,
-    "spread": 0.03,
-    "seconds_to_expiry": 136.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
-     "NEGATIVE_EV",
-     "EDGE_BELOW_HURDLE",
-     "ZERO_STAKE"
-    ]
-   },
-   {
-    "id": 472,
-    "timestamp_wat": "2026-12-18 20:57:38 WAT",
-    "action": "PASS",
-    "side": null,
-    "stake": 0.0,
-    "model_prob": 0.6259,
-    "ask": null,
-    "fee": null,
-    "ask_plus_fee": null,
-    "net_edge": null,
-    "edge_hurdle": null,
-    "beat": 45659.64,
-    "spot": 45679.2,
-    "spread": null,
-    "seconds_to_expiry": 142.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
-     "NO_ASK"
-    ]
-   },
-   {
-    "id": 471,
-    "timestamp_wat": "2026-12-18 20:57:31 WAT",
-    "action": "PASS",
-    "side": null,
-    "stake": 0.0,
-    "model_prob": 0.5875,
-    "ask": null,
-    "fee": null,
-    "ask_plus_fee": null,
-    "net_edge": null,
-    "edge_hurdle": null,
-    "beat": 45659.64,
-    "spot": 45673.63,
-    "spread": null,
-    "seconds_to_expiry": 148.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
-     "NO_ASK"
-    ]
-   },
-   {
-    "id": 470,
-    "timestamp_wat": "2026-12-18 20:57:25 WAT",
-    "action": "PASS",
-    "side": null,
-    "stake": 0.0,
-    "model_prob": 0.4562,
-    "ask": null,
-    "fee": null,
-    "ask_plus_fee": null,
-    "net_edge": null,
-    "edge_hurdle": null,
-    "beat": 45659.64,
-    "spot": 45652.57,
-    "spread": null,
-    "seconds_to_expiry": 154.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
-     "NO_ASK"
-    ]
-   },
-   {
-    "id": 469,
-    "timestamp_wat": "2026-12-18 20:57:19 WAT",
-    "action": "PASS",
-    "side": null,
-    "stake": 0.0,
-    "model_prob": 0.4238,
-    "ask": null,
-    "fee": null,
-    "ask_plus_fee": null,
-    "net_edge": null,
-    "edge_hurdle": null,
-    "beat": 45659.64,
-    "spot": 45646.82,
-    "spread": null,
-    "seconds_to_expiry": 160.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
-     "NO_ASK"
-    ]
-   },
-   {
-    "id": 468,
-    "timestamp_wat": "2026-12-18 20:57:13 WAT",
-    "action": "PASS",
-    "side": "Up",
-    "stake": 0.0,
-    "model_prob": 0.4345,
-    "ask": 0.39,
-    "fee": 0.02379,
-    "ask_plus_fee": 0.41379,
-    "net_edge": 0.0207,
-    "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45648.24,
-    "spread": 0.03,
-    "seconds_to_expiry": 167.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
-     "EDGE_BELOW_HURDLE",
-     "INSUFFICIENT_DEPTH"
-    ]
-   },
-   {
-    "id": 467,
-    "timestamp_wat": "2026-12-18 20:57:07 WAT",
-    "action": "PASS",
-    "side": null,
-    "stake": 0.0,
-    "model_prob": 0.5301,
-    "ask": null,
-    "fee": null,
-    "ask_plus_fee": null,
-    "net_edge": null,
-    "edge_hurdle": null,
-    "beat": 45659.64,
-    "spot": 45664.96,
-    "spread": null,
-    "seconds_to_expiry": 173.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
-     "NO_ASK"
-    ]
-   },
-   {
-    "id": 466,
-    "timestamp_wat": "2026-12-18 20:57:01 WAT",
-    "action": "PASS",
-    "side": null,
-    "stake": 0.0,
-    "model_prob": 0.4859,
-    "ask": null,
-    "fee": null,
-    "ask_plus_fee": null,
-    "net_edge": null,
-    "edge_hurdle": null,
-    "beat": 45659.64,
-    "spot": 45657.07,
-    "spread": null,
-    "seconds_to_expiry": 179.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
-     "NO_ASK"
-    ]
-   },
-   {
-    "id": 465,
-    "timestamp_wat": "2026-12-18 20:56:55 WAT",
-    "action": "PASS",
-    "side": "Up",
-    "stake": 0.0,
-    "model_prob": 0.5596,
-    "ask": 0.48,
-    "fee": 0.02496,
-    "ask_plus_fee": 0.50496,
-    "net_edge": 0.0547,
-    "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45670.82,
-    "spread": 0.05,
-    "seconds_to_expiry": 185.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
      "EDGE_BELOW_HURDLE",
      "SPREAD_TOO_WIDE",
+     "ZERO_STAKE"
+    ]
+   },
+   {
+    "id": 561,
+    "timestamp_wat": "2026-12-18 21:06:45 WAT",
+    "action": "PASS",
+    "side": "Up",
+    "stake": 0.0,
+    "model_prob": 0.2914,
+    "ask": 0.3,
+    "fee": 0.021,
+    "ask_plus_fee": 0.321,
+    "net_edge": -0.0296,
+    "edge_hurdle": 0.105,
+    "beat": 45701.7,
+    "spot": 45652.46,
+    "spread": 0.03,
+    "seconds_to_expiry": 495.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
+    "reasons": [
+     "NEGATIVE_EV",
+     "EDGE_BELOW_HURDLE",
+     "ZERO_STAKE"
+    ]
+   },
+   {
+    "id": 560,
+    "timestamp_wat": "2026-12-18 21:06:39 WAT",
+    "action": "PASS",
+    "side": "Up",
+    "stake": 0.0,
+    "model_prob": 0.2693,
+    "ask": 0.27,
+    "fee": 0.01971,
+    "ask_plus_fee": 0.28971,
+    "net_edge": -0.0204,
+    "edge_hurdle": 0.105,
+    "beat": 45701.7,
+    "spot": 45645.94,
+    "spread": 0.03,
+    "seconds_to_expiry": 501.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
+    "reasons": [
+     "NEGATIVE_EV",
+     "EDGE_BELOW_HURDLE",
+     "ZERO_STAKE"
+    ]
+   },
+   {
+    "id": 559,
+    "timestamp_wat": "2026-12-18 21:06:32 WAT",
+    "action": "PASS",
+    "side": "Down",
+    "stake": 0.0,
+    "model_prob": 0.7515,
+    "ask": 0.75,
+    "fee": 0.0375,
+    "ask_plus_fee": 0.7875,
+    "net_edge": -0.036,
+    "edge_hurdle": 0.105,
+    "beat": 45701.7,
+    "spot": 45639.43,
+    "spread": 0.03,
+    "seconds_to_expiry": 507.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
+    "reasons": [
+     "NEGATIVE_EV",
+     "EDGE_BELOW_HURDLE",
+     "ZERO_STAKE"
+    ]
+   },
+   {
+    "id": 558,
+    "timestamp_wat": "2026-12-18 21:06:26 WAT",
+    "action": "PASS",
+    "side": "Up",
+    "stake": 0.0,
+    "model_prob": 0.2515,
+    "ask": 0.26,
+    "fee": 0.01924,
+    "ask_plus_fee": 0.27924,
+    "net_edge": -0.0277,
+    "edge_hurdle": 0.105,
+    "beat": 45701.7,
+    "spot": 45639.39,
+    "spread": 0.03,
+    "seconds_to_expiry": 513.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
+    "reasons": [
+     "NEGATIVE_EV",
+     "EDGE_BELOW_HURDLE",
+     "ZERO_STAKE"
+    ]
+   },
+   {
+    "id": 557,
+    "timestamp_wat": "2026-12-18 21:06:20 WAT",
+    "action": "PASS",
+    "side": "Up",
+    "stake": 0.0,
+    "model_prob": 0.2605,
+    "ask": 0.26,
+    "fee": 0.01924,
+    "ask_plus_fee": 0.27924,
+    "net_edge": -0.0187,
+    "edge_hurdle": 0.105,
+    "beat": 45701.7,
+    "spot": 45641.14,
+    "spread": 0.03,
+    "seconds_to_expiry": 519.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
+    "reasons": [
+     "NEGATIVE_EV",
+     "EDGE_BELOW_HURDLE",
+     "ZERO_STAKE"
+    ]
+   },
+   {
+    "id": 556,
+    "timestamp_wat": "2026-12-18 21:06:14 WAT",
+    "action": "PASS",
+    "side": "Up",
+    "stake": 0.0,
+    "model_prob": 0.2913,
+    "ask": 0.26,
+    "fee": 0.01924,
+    "ask_plus_fee": 0.27924,
+    "net_edge": 0.0121,
+    "edge_hurdle": 0.105,
+    "beat": 45701.7,
+    "spot": 45649.33,
+    "spread": 0.03,
+    "seconds_to_expiry": 525.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
+    "reasons": [
+     "EDGE_BELOW_HURDLE",
      "INSUFFICIENT_DEPTH"
     ]
    },
    {
-    "id": 464,
-    "timestamp_wat": "2026-12-18 20:56:48 WAT",
+    "id": 555,
+    "timestamp_wat": "2026-12-18 21:06:08 WAT",
     "action": "PASS",
-    "side": "Down",
+    "side": "Up",
     "stake": 0.0,
-    "model_prob": 0.7327,
-    "ask": 0.65,
-    "fee": 0.0325,
-    "ask_plus_fee": 0.6825,
-    "net_edge": 0.0502,
+    "model_prob": 0.3051,
+    "ask": 0.31,
+    "fee": 0.02139,
+    "ask_plus_fee": 0.33139,
+    "net_edge": -0.0263,
     "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45618.68,
-    "spread": 0.06,
-    "seconds_to_expiry": 191.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
-     "EDGE_BELOW_HURDLE",
-     "SPREAD_TOO_WIDE",
-     "INSUFFICIENT_DEPTH"
-    ]
-   },
-   {
-    "id": 463,
-    "timestamp_wat": "2026-12-18 20:56:42 WAT",
-    "action": "PASS",
-    "side": null,
-    "stake": 0.0,
-    "model_prob": 0.0342,
-    "ask": null,
-    "fee": null,
-    "ask_plus_fee": null,
-    "net_edge": null,
-    "edge_hurdle": null,
-    "beat": 45659.64,
-    "spot": 45563.25,
-    "spread": null,
-    "seconds_to_expiry": 197.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
-    "reasons": [
-     "NO_ASK"
-    ]
-   },
-   {
-    "id": 462,
-    "timestamp_wat": "2026-12-18 20:56:36 WAT",
-    "action": "PASS",
-    "side": "Down",
-    "stake": 0.0,
-    "model_prob": 0.9984,
-    "ask": 0.99,
-    "fee": 0.0495,
-    "ask_plus_fee": 1.0395,
-    "net_edge": -0.0411,
-    "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45525.56,
+    "beat": 45701.7,
+    "spot": 45652.46,
     "spread": 0.03,
-    "seconds_to_expiry": 203.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
+    "seconds_to_expiry": 532.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
     "reasons": [
      "NEGATIVE_EV",
      "EDGE_BELOW_HURDLE",
@@ -488,23 +495,23 @@
     ]
    },
    {
-    "id": 461,
-    "timestamp_wat": "2026-12-18 20:56:30 WAT",
+    "id": 554,
+    "timestamp_wat": "2026-12-18 21:06:02 WAT",
     "action": "PASS",
-    "side": "Down",
+    "side": "Up",
     "stake": 0.0,
-    "model_prob": 0.9987,
-    "ask": 0.99,
-    "fee": 0.0495,
-    "ask_plus_fee": 1.0395,
-    "net_edge": -0.0408,
+    "model_prob": 0.3309,
+    "ask": 0.31,
+    "fee": 0.02139,
+    "ask_plus_fee": 0.33139,
+    "net_edge": -0.0005,
     "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45519.02,
+    "beat": 45701.7,
+    "spot": 45658.96,
     "spread": 0.03,
-    "seconds_to_expiry": 210.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
+    "seconds_to_expiry": 538.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
     "reasons": [
      "NEGATIVE_EV",
      "EDGE_BELOW_HURDLE",
@@ -512,23 +519,23 @@
     ]
    },
    {
-    "id": 460,
-    "timestamp_wat": "2026-12-18 20:56:24 WAT",
+    "id": 553,
+    "timestamp_wat": "2026-12-18 21:05:56 WAT",
     "action": "PASS",
-    "side": "Down",
+    "side": "Up",
     "stake": 0.0,
-    "model_prob": 0.9979,
-    "ask": 0.99,
-    "fee": 0.0495,
-    "ask_plus_fee": 1.0395,
-    "net_edge": -0.0416,
+    "model_prob": 0.3007,
+    "ask": 0.31,
+    "fee": 0.02139,
+    "ask_plus_fee": 0.33139,
+    "net_edge": -0.0307,
     "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45522.15,
+    "beat": 45701.7,
+    "spot": 45650.22,
     "spread": 0.03,
-    "seconds_to_expiry": 216.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
+    "seconds_to_expiry": 544.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
     "reasons": [
      "NEGATIVE_EV",
      "EDGE_BELOW_HURDLE",
@@ -536,23 +543,23 @@
     ]
    },
    {
-    "id": 459,
-    "timestamp_wat": "2026-12-18 20:56:18 WAT",
+    "id": 552,
+    "timestamp_wat": "2026-12-18 21:05:49 WAT",
     "action": "PASS",
-    "side": "Down",
+    "side": "Up",
     "stake": 0.0,
-    "model_prob": 0.9987,
-    "ask": 0.99,
-    "fee": 0.0495,
-    "ask_plus_fee": 1.0395,
-    "net_edge": -0.0408,
+    "model_prob": 0.2989,
+    "ask": 0.3,
+    "fee": 0.021,
+    "ask_plus_fee": 0.321,
+    "net_edge": -0.0221,
     "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45512.97,
+    "beat": 45701.7,
+    "spot": 45648.97,
     "spread": 0.03,
-    "seconds_to_expiry": 222.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
+    "seconds_to_expiry": 550.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
     "reasons": [
      "NEGATIVE_EV",
      "EDGE_BELOW_HURDLE",
@@ -560,23 +567,23 @@
     ]
    },
    {
-    "id": 458,
-    "timestamp_wat": "2026-12-18 20:56:12 WAT",
+    "id": 551,
+    "timestamp_wat": "2026-12-18 21:05:43 WAT",
     "action": "PASS",
     "side": "Down",
     "stake": 0.0,
-    "model_prob": 0.9997,
-    "ask": 0.99,
-    "fee": 0.0495,
-    "ask_plus_fee": 1.0395,
-    "net_edge": -0.0398,
+    "model_prob": 0.714,
+    "ask": 0.71,
+    "fee": 0.0355,
+    "ask_plus_fee": 0.7455,
+    "net_edge": -0.0315,
     "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45495.05,
+    "beat": 45701.7,
+    "spot": 45644.53,
     "spread": 0.03,
-    "seconds_to_expiry": 228.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
+    "seconds_to_expiry": 556.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
     "reasons": [
      "NEGATIVE_EV",
      "EDGE_BELOW_HURDLE",
@@ -584,23 +591,23 @@
     ]
    },
    {
-    "id": 457,
-    "timestamp_wat": "2026-12-18 20:56:05 WAT",
+    "id": 550,
+    "timestamp_wat": "2026-12-18 21:05:37 WAT",
     "action": "PASS",
-    "side": "Down",
+    "side": "Up",
     "stake": 0.0,
-    "model_prob": 0.9996,
-    "ask": 0.99,
-    "fee": 0.0495,
-    "ask_plus_fee": 1.0395,
-    "net_edge": -0.0399,
+    "model_prob": 0.2782,
+    "ask": 0.3,
+    "fee": 0.021,
+    "ask_plus_fee": 0.321,
+    "net_edge": -0.0428,
     "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45495.1,
+    "beat": 45701.7,
+    "spot": 45641.38,
     "spread": 0.03,
-    "seconds_to_expiry": 234.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
+    "seconds_to_expiry": 562.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
     "reasons": [
      "NEGATIVE_EV",
      "EDGE_BELOW_HURDLE",
@@ -608,23 +615,23 @@
     ]
    },
    {
-    "id": 456,
-    "timestamp_wat": "2026-12-18 20:55:59 WAT",
+    "id": 549,
+    "timestamp_wat": "2026-12-18 21:05:31 WAT",
     "action": "PASS",
-    "side": "Down",
+    "side": "Up",
     "stake": 0.0,
-    "model_prob": 0.9994,
-    "ask": 0.99,
-    "fee": 0.0495,
-    "ask_plus_fee": 1.0395,
-    "net_edge": -0.0401,
+    "model_prob": 0.2639,
+    "ask": 0.27,
+    "fee": 0.01971,
+    "ask_plus_fee": 0.28971,
+    "net_edge": -0.0258,
     "edge_hurdle": 0.105,
-    "beat": 45659.64,
-    "spot": 45497.44,
+    "beat": 45701.7,
+    "spot": 45636.17,
     "spread": 0.03,
-    "seconds_to_expiry": 240.0,
-    "window_wat": "20:45 to 20:59",
-    "market": "btc-up-or-down-15m-1797623100000",
+    "seconds_to_expiry": 568.0,
+    "window_wat": "21:00 to 21:14",
+    "market": "btc-up-or-down-15m-1797624000000",
     "reasons": [
      "NEGATIVE_EV",
      "EDGE_BELOW_HURDLE",
@@ -635,39 +642,39 @@
   "pass_reason_counts": [
    {
     "reason": "EDGE_BELOW_HURDLE",
-    "count": 414
+    "count": 485
    },
    {
     "reason": "NEGATIVE_EV",
-    "count": 307
+    "count": 369
    },
    {
     "reason": "ZERO_STAKE",
-    "count": 307
+    "count": 369
    },
    {
     "reason": "INSUFFICIENT_DEPTH",
-    "count": 97
+    "count": 104
    },
    {
     "reason": "SPREAD_TOO_WIDE",
-    "count": 61
+    "count": 70
    },
    {
     "reason": "NO_ASK",
-    "count": 38
+    "count": 47
    },
    {
     "reason": "TOO_FAR_FROM_EXPIRY",
-    "count": 27
+    "count": 38
    },
    {
     "reason": "TOO_CLOSE_TO_EXPIRY",
-    "count": 23
+    "count": 33
    },
    {
     "reason": "BELOW_MIN_ORDER",
-    "count": 8
+    "count": 9
    },
    {
     "reason": "MODEL_UNAVAILABLE",
@@ -686,375 +693,375 @@
     "count": 1
    }
   ],
-  "feed_gap_bps": 6.69,
+  "feed_gap_bps": 0.13,
   "price_series": [
    {
-    "t_wat": "20:47:41",
-    "btc": 45591.15,
-    "kraken": 45600.0,
-    "gap_bps": 1.94
-   },
-   {
-    "t_wat": "20:47:47",
-    "btc": 45564.6,
-    "kraken": 45586.3,
-    "gap_bps": 4.76
-   },
-   {
-    "t_wat": "20:47:53",
-    "btc": 45575.0,
-    "kraken": 45575.3,
+    "t_wat": "21:01:56",
+    "btc": 45696.6,
+    "kraken": 45696.9,
     "gap_bps": 0.07
    },
    {
-    "t_wat": "20:47:59",
-    "btc": 45544.29,
-    "kraken": 45546.9,
-    "gap_bps": 0.57
+    "t_wat": "21:02:02",
+    "btc": 45702.23,
+    "kraken": 45706.4,
+    "gap_bps": 0.91
    },
    {
-    "t_wat": "20:48:05",
-    "btc": 45553.3,
-    "kraken": 45555.9,
-    "gap_bps": 0.57
+    "t_wat": "21:02:08",
+    "btc": 45690.88,
+    "kraken": 45700.8,
+    "gap_bps": 2.17
    },
    {
-    "t_wat": "20:48:11",
-    "btc": 45545.21,
-    "kraken": 45546.9,
-    "gap_bps": 0.37
-   },
-   {
-    "t_wat": "20:48:17",
-    "btc": 45539.22,
-    "kraken": 45541.8,
-    "gap_bps": 0.57
-   },
-   {
-    "t_wat": "20:48:24",
-    "btc": 45508.69,
-    "kraken": 45488.2,
-    "gap_bps": 4.5
-   },
-   {
-    "t_wat": "20:48:30",
-    "btc": 45523.96,
-    "kraken": 45526.2,
-    "gap_bps": 0.49
-   },
-   {
-    "t_wat": "20:48:36",
-    "btc": 45519.81,
-    "kraken": 45526.1,
-    "gap_bps": 1.38
-   },
-   {
-    "t_wat": "20:48:42",
-    "btc": 45549.24,
-    "kraken": 45541.6,
+    "t_wat": "21:02:15",
+    "btc": 45711.48,
+    "kraken": 45703.8,
     "gap_bps": 1.68
    },
    {
-    "t_wat": "20:48:48",
-    "btc": 45550.72,
-    "kraken": 45544.4,
-    "gap_bps": 1.39
-   },
-   {
-    "t_wat": "20:48:54",
-    "btc": 45553.45,
-    "kraken": 45549.9,
-    "gap_bps": 0.78
-   },
-   {
-    "t_wat": "20:49:00",
-    "btc": 45551.66,
-    "kraken": 45549.5,
-    "gap_bps": 0.47
-   },
-   {
-    "t_wat": "20:49:06",
-    "btc": 45550.92,
-    "kraken": 45549.5,
-    "gap_bps": 0.31
-   },
-   {
-    "t_wat": "20:49:13",
-    "btc": 45548.48,
-    "kraken": 45549.4,
+    "t_wat": "21:02:21",
+    "btc": 45708.71,
+    "kraken": 45707.8,
     "gap_bps": 0.2
    },
    {
-    "t_wat": "20:49:19",
-    "btc": 45547.38,
-    "kraken": 45546.7,
-    "gap_bps": 0.15
+    "t_wat": "21:02:27",
+    "btc": 45708.71,
+    "kraken": 45710.3,
+    "gap_bps": 0.35
    },
    {
-    "t_wat": "20:49:25",
-    "btc": 45553.67,
-    "kraken": 45549.4,
+    "t_wat": "21:02:33",
+    "btc": 45693.71,
+    "kraken": 45698.0,
     "gap_bps": 0.94
    },
    {
-    "t_wat": "20:49:31",
-    "btc": 45544.46,
-    "kraken": 45549.4,
-    "gap_bps": 1.08
-   },
-   {
-    "t_wat": "20:49:37",
-    "btc": 45547.96,
-    "kraken": 45540.4,
-    "gap_bps": 1.66
-   },
-   {
-    "t_wat": "20:49:43",
-    "btc": 45553.73,
-    "kraken": 45547.1,
-    "gap_bps": 1.46
-   },
-   {
-    "t_wat": "20:49:50",
-    "btc": 45547.38,
-    "kraken": 45547.2,
-    "gap_bps": 0.04
-   },
-   {
-    "t_wat": "20:49:56",
-    "btc": 45548.17,
-    "kraken": 45545.0,
-    "gap_bps": 0.7
-   },
-   {
-    "t_wat": "20:51:29",
-    "btc": 45568.76,
-    "kraken": 45578.1,
-    "gap_bps": 2.05
-   },
-   {
-    "t_wat": "20:51:35",
-    "btc": 45564.9,
-    "kraken": 45578.1,
-    "gap_bps": 2.9
-   },
-   {
-    "t_wat": "20:54:58",
-    "btc": 45490.21,
-    "kraken": 45493.0,
-    "gap_bps": 0.61
-   },
-   {
-    "t_wat": "20:55:04",
-    "btc": 45489.74,
-    "kraken": 45493.1,
-    "gap_bps": 0.74
-   },
-   {
-    "t_wat": "20:55:10",
-    "btc": 45496.27,
-    "kraken": 45493.1,
-    "gap_bps": 0.7
-   },
-   {
-    "t_wat": "20:55:16",
-    "btc": 45493.03,
-    "kraken": 45493.1,
-    "gap_bps": 0.02
-   },
-   {
-    "t_wat": "20:55:22",
-    "btc": 45486.96,
-    "kraken": 45484.4,
-    "gap_bps": 0.56
-   },
-   {
-    "t_wat": "20:55:28",
-    "btc": 45484.76,
-    "kraken": 45483.0,
-    "gap_bps": 0.39
-   },
-   {
-    "t_wat": "20:55:35",
-    "btc": 45473.8,
-    "kraken": 45480.8,
-    "gap_bps": 1.54
-   },
-   {
-    "t_wat": "20:55:41",
-    "btc": 45476.43,
-    "kraken": 45477.8,
-    "gap_bps": 0.3
-   },
-   {
-    "t_wat": "20:55:47",
-    "btc": 45482.94,
-    "kraken": 45477.8,
-    "gap_bps": 1.13
-   },
-   {
-    "t_wat": "20:55:53",
-    "btc": 45493.63,
-    "kraken": 45489.9,
-    "gap_bps": 0.82
-   },
-   {
-    "t_wat": "20:55:59",
-    "btc": 45498.99,
-    "kraken": 45495.9,
-    "gap_bps": 0.68
-   },
-   {
-    "t_wat": "20:56:06",
-    "btc": 45494.39,
-    "kraken": 45495.8,
-    "gap_bps": 0.31
-   },
-   {
-    "t_wat": "20:56:12",
-    "btc": 45497.4,
-    "kraken": 45492.7,
-    "gap_bps": 1.03
-   },
-   {
-    "t_wat": "20:56:18",
-    "btc": 45511.75,
-    "kraken": 45514.2,
-    "gap_bps": 0.54
-   },
-   {
-    "t_wat": "20:56:24",
-    "btc": 45523.81,
-    "kraken": 45520.5,
-    "gap_bps": 0.73
-   },
-   {
-    "t_wat": "20:56:30",
-    "btc": 45517.64,
-    "kraken": 45520.4,
-    "gap_bps": 0.61
-   },
-   {
-    "t_wat": "20:56:36",
-    "btc": 45523.01,
-    "kraken": 45528.1,
-    "gap_bps": 1.12
-   },
-   {
-    "t_wat": "20:56:42",
-    "btc": 45577.51,
-    "kraken": 45549.0,
-    "gap_bps": 6.26
-   },
-   {
-    "t_wat": "20:56:49",
-    "btc": 45618.76,
-    "kraken": 45618.6,
-    "gap_bps": 0.04
-   },
-   {
-    "t_wat": "20:56:55",
-    "btc": 45674.15,
-    "kraken": 45667.5,
-    "gap_bps": 1.46
-   },
-   {
-    "t_wat": "20:57:01",
-    "btc": 45657.05,
-    "kraken": 45657.1,
-    "gap_bps": 0.01
-   },
-   {
-    "t_wat": "20:57:07",
-    "btc": 45664.13,
-    "kraken": 45665.8,
-    "gap_bps": 0.37
-   },
-   {
-    "t_wat": "20:57:13",
-    "btc": 45643.68,
-    "kraken": 45652.8,
-    "gap_bps": 2.0
-   },
-   {
-    "t_wat": "20:57:19",
-    "btc": 45648.45,
-    "kraken": 45645.2,
-    "gap_bps": 0.71
-   },
-   {
-    "t_wat": "20:57:25",
-    "btc": 45652.73,
-    "kraken": 45652.4,
-    "gap_bps": 0.07
-   },
-   {
-    "t_wat": "20:57:31",
-    "btc": 45665.96,
-    "kraken": 45681.3,
-    "gap_bps": 3.36
-   },
-   {
-    "t_wat": "20:57:38",
-    "btc": 45682.9,
-    "kraken": 45675.5,
-    "gap_bps": 1.62
-   },
-   {
-    "t_wat": "20:57:44",
-    "btc": 45682.45,
-    "kraken": 45690.5,
-    "gap_bps": 1.76
-   },
-   {
-    "t_wat": "20:57:50",
-    "btc": 45671.91,
-    "kraken": 45679.4,
-    "gap_bps": 1.64
-   },
-   {
-    "t_wat": "20:57:56",
-    "btc": 45681.86,
+    "t_wat": "21:02:39",
+    "btc": 45677.13,
     "kraken": 45680.1,
-    "gap_bps": 0.39
+    "gap_bps": 0.65
    },
    {
-    "t_wat": "20:58:02",
-    "btc": 45685.92,
-    "kraken": 45682.3,
-    "gap_bps": 0.79
+    "t_wat": "21:02:45",
+    "btc": 45656.57,
+    "kraken": 45661.3,
+    "gap_bps": 1.04
    },
    {
-    "t_wat": "20:58:08",
-    "btc": 45698.63,
-    "kraken": 45684.9,
-    "gap_bps": 3.0
+    "t_wat": "21:02:51",
+    "btc": 45659.74,
+    "kraken": 45655.8,
+    "gap_bps": 0.86
    },
    {
-    "t_wat": "20:58:14",
-    "btc": 45708.72,
-    "kraken": 45700.9,
+    "t_wat": "21:02:57",
+    "btc": 45665.05,
+    "kraken": 45657.7,
+    "gap_bps": 1.61
+   },
+   {
+    "t_wat": "21:03:04",
+    "btc": 45676.22,
+    "kraken": 45673.5,
+    "gap_bps": 0.6
+   },
+   {
+    "t_wat": "21:03:10",
+    "btc": 45669.31,
+    "kraken": 45667.2,
+    "gap_bps": 0.46
+   },
+   {
+    "t_wat": "21:03:16",
+    "btc": 45660.09,
+    "kraken": 45666.6,
+    "gap_bps": 1.43
+   },
+   {
+    "t_wat": "21:03:22",
+    "btc": 45654.69,
+    "kraken": 45657.0,
+    "gap_bps": 0.51
+   },
+   {
+    "t_wat": "21:03:28",
+    "btc": 45652.74,
+    "kraken": 45657.0,
+    "gap_bps": 0.93
+   },
+   {
+    "t_wat": "21:03:35",
+    "btc": 45654.89,
+    "kraken": 45651.4,
+    "gap_bps": 0.76
+   },
+   {
+    "t_wat": "21:03:41",
+    "btc": 45640.65,
+    "kraken": 45641.2,
+    "gap_bps": 0.12
+   },
+   {
+    "t_wat": "21:03:47",
+    "btc": 45630.61,
+    "kraken": 45632.1,
+    "gap_bps": 0.33
+   },
+   {
+    "t_wat": "21:03:53",
+    "btc": 45631.5,
+    "kraken": 45632.1,
+    "gap_bps": 0.13
+   },
+   {
+    "t_wat": "21:03:59",
+    "btc": 45630.35,
+    "kraken": 45629.7,
+    "gap_bps": 0.14
+   },
+   {
+    "t_wat": "21:04:05",
+    "btc": 45626.89,
+    "kraken": 45619.1,
     "gap_bps": 1.71
    },
    {
-    "t_wat": "20:58:21",
-    "btc": 45708.39,
-    "kraken": 45720.0,
-    "gap_bps": 2.54
+    "t_wat": "21:04:11",
+    "btc": 45627.63,
+    "kraken": 45627.0,
+    "gap_bps": 0.14
    },
    {
-    "t_wat": "20:58:27",
-    "btc": 45769.73,
-    "kraken": 45739.1,
-    "gap_bps": 6.69
+    "t_wat": "21:04:17",
+    "btc": 45616.94,
+    "kraken": 45627.5,
+    "gap_bps": 2.31
+   },
+   {
+    "t_wat": "21:04:24",
+    "btc": 45616.94,
+    "kraken": 45617.9,
+    "gap_bps": 0.21
+   },
+   {
+    "t_wat": "21:04:30",
+    "btc": 45617.84,
+    "kraken": 45617.9,
+    "gap_bps": 0.01
+   },
+   {
+    "t_wat": "21:04:36",
+    "btc": 45623.06,
+    "kraken": 45617.9,
+    "gap_bps": 1.13
+   },
+   {
+    "t_wat": "21:04:42",
+    "btc": 45651.9,
+    "kraken": 45633.1,
+    "gap_bps": 4.12
+   },
+   {
+    "t_wat": "21:04:48",
+    "btc": 45655.88,
+    "kraken": 45657.9,
+    "gap_bps": 0.44
+   },
+   {
+    "t_wat": "21:04:54",
+    "btc": 45649.13,
+    "kraken": 45650.6,
+    "gap_bps": 0.32
+   },
+   {
+    "t_wat": "21:05:00",
+    "btc": 45647.19,
+    "kraken": 45644.6,
+    "gap_bps": 0.57
+   },
+   {
+    "t_wat": "21:05:06",
+    "btc": 45646.5,
+    "kraken": 45645.8,
+    "gap_bps": 0.15
+   },
+   {
+    "t_wat": "21:05:13",
+    "btc": 45646.49,
+    "kraken": 45647.0,
+    "gap_bps": 0.11
+   },
+   {
+    "t_wat": "21:05:19",
+    "btc": 45651.11,
+    "kraken": 45647.4,
+    "gap_bps": 0.81
+   },
+   {
+    "t_wat": "21:05:25",
+    "btc": 45641.78,
+    "kraken": 45640.2,
+    "gap_bps": 0.35
+   },
+   {
+    "t_wat": "21:05:31",
+    "btc": 45635.64,
+    "kraken": 45636.7,
+    "gap_bps": 0.23
+   },
+   {
+    "t_wat": "21:05:37",
+    "btc": 45647.55,
+    "kraken": 45635.2,
+    "gap_bps": 2.71
+   },
+   {
+    "t_wat": "21:05:43",
+    "btc": 45645.06,
+    "kraken": 45644.0,
+    "gap_bps": 0.23
+   },
+   {
+    "t_wat": "21:05:50",
+    "btc": 45647.54,
+    "kraken": 45650.4,
+    "gap_bps": 0.63
+   },
+   {
+    "t_wat": "21:05:56",
+    "btc": 45649.74,
+    "kraken": 45650.7,
+    "gap_bps": 0.21
+   },
+   {
+    "t_wat": "21:06:02",
+    "btc": 45654.43,
+    "kraken": 45663.5,
+    "gap_bps": 1.99
+   },
+   {
+    "t_wat": "21:06:08",
+    "btc": 45653.41,
+    "kraken": 45651.5,
+    "gap_bps": 0.42
+   },
+   {
+    "t_wat": "21:06:14",
+    "btc": 45647.17,
+    "kraken": 45651.5,
+    "gap_bps": 0.95
+   },
+   {
+    "t_wat": "21:06:20",
+    "btc": 45638.69,
+    "kraken": 45643.6,
+    "gap_bps": 1.08
+   },
+   {
+    "t_wat": "21:06:26",
+    "btc": 45638.69,
+    "kraken": 45640.1,
+    "gap_bps": 0.31
+   },
+   {
+    "t_wat": "21:06:33",
+    "btc": 45638.75,
+    "kraken": 45640.1,
+    "gap_bps": 0.3
+   },
+   {
+    "t_wat": "21:06:39",
+    "btc": 45643.18,
+    "kraken": 45648.7,
+    "gap_bps": 1.21
+   },
+   {
+    "t_wat": "21:06:45",
+    "btc": 45651.62,
+    "kraken": 45653.3,
+    "gap_bps": 0.37
+   },
+   {
+    "t_wat": "21:06:51",
+    "btc": 45660.25,
+    "kraken": 45653.2,
+    "gap_bps": 1.54
+   },
+   {
+    "t_wat": "21:06:57",
+    "btc": 45670.92,
+    "kraken": 45673.1,
+    "gap_bps": 0.48
+   },
+   {
+    "t_wat": "21:08:29",
+    "btc": 45669.76,
+    "kraken": 45664.1,
+    "gap_bps": 1.24
+   },
+   {
+    "t_wat": "21:08:36",
+    "btc": 45659.25,
+    "kraken": 45659.5,
+    "gap_bps": 0.05
+   },
+   {
+    "t_wat": "21:30:47",
+    "btc": 45612.9,
+    "kraken": 45611.8,
+    "gap_bps": 0.24
+   },
+   {
+    "t_wat": "21:30:54",
+    "btc": 45612.9,
+    "kraken": 45613.3,
+    "gap_bps": 0.09
+   },
+   {
+    "t_wat": "21:31:00",
+    "btc": 45617.8,
+    "kraken": 45618.7,
+    "gap_bps": 0.2
+   },
+   {
+    "t_wat": "21:31:06",
+    "btc": 45605.93,
+    "kraken": 45609.2,
+    "gap_bps": 0.72
+   },
+   {
+    "t_wat": "21:31:12",
+    "btc": 45609.4,
+    "kraken": 45609.1,
+    "gap_bps": 0.07
+   },
+   {
+    "t_wat": "21:31:18",
+    "btc": 45609.41,
+    "kraken": 45609.1,
+    "gap_bps": 0.07
+   },
+   {
+    "t_wat": "21:31:24",
+    "btc": 45618.8,
+    "kraken": 45609.1,
+    "gap_bps": 2.13
+   },
+   {
+    "t_wat": "21:31:30",
+    "btc": 45618.81,
+    "kraken": 45619.4,
+    "gap_bps": 0.13
    }
   ]
  },
  "performance": {
   "calls_fired": 0,
-  "passes": 480,
-  "total_decisions": 480,
-  "windows_watched": 5,
+  "passes": 573,
+  "total_decisions": 573,
+  "windows_watched": 7,
   "open_calls": 0,
   "settled_calls": 0,
   "correct_calls": 0,
@@ -1074,28 +1081,28 @@
  "recorder": {
   "started_wat": "2026-12-18 18:54:47 WAT",
   "ends_wat": "2026-12-20 18:54:47 WAT",
-  "elapsed_hours": 2.06,
+  "elapsed_hours": 2.61,
   "target_hours": 48.0,
-  "pct_complete": 4.3,
-  "markets": 29,
-  "book_snapshots": 4682,
-  "btc_ticks": 2353,
-  "feed_checks": 1179,
-  "feed_disagreements": 5,
+  "pct_complete": 5.4,
+  "markets": 32,
+  "book_snapshots": 5102,
+  "btc_ticks": 2584,
+  "feed_checks": 1295,
+  "feed_disagreements": 6,
   "max_feed_gap_bps": 7.63,
-  "resolved_up": 14,
-  "resolved_down": 13,
-  "resolved_total": 27,
+  "resolved_up": 15,
+  "resolved_down": 14,
+  "resolved_total": 29,
   "replay": {
-   "markets_replayed": 8,
-   "decisions": 1074,
+   "markets_replayed": 10,
+   "decisions": 1283,
    "enter_decisions": 0,
    "trades_settled": 0,
    "lookahead_violations": 0,
    "verdict": "No simulated trades: nothing to judge. No performance claim can be made."
   },
   "calibration": {
-   "resolved_with_outcome": 27,
+   "resolved_with_outcome": 29,
    "usable_markets": 6,
    "holdout_forecasts": 2,
    "holdout_brier": 0.2144,

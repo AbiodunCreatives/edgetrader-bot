@@ -17,10 +17,8 @@
 
 <header class="topbar">
   <div class="wrap topbar-inner">
-    <span class="wordmark">KAIROS</span>
-    <span class="mode-tag">Paper mode</span>
+    <div class="topbar-left"><span class="wordmark">KAIROS</span><span class="mode-tag">Paper mode</span></div>
     <span class="spacer"></span>
-    <span class="updated" id="updated">Updated …</span>
     <button class="btn refresh" id="refresh" type="button">Refresh</button>
   </div>
 </header>
@@ -29,31 +27,10 @@
   <div class="title-block">
     <h1>Kairos</h1>
     <p class="subtitle">BTC 15-minute Up or Down, paper trading only</p>
+    <p class="updated" id="updated">Updated …</p>
   </div>
 
   <p class="status-line" id="status" role="status" aria-live="polite"></p>
-
-  <section class="hero" aria-labelledby="hero-h">
-    <h2 id="hero-h" class="sr-only">Latest decision</h2>
-    <div class="hero-head">
-      <p class="hero-action" id="h-action">…</p>
-      <p class="hero-side" id="h-side"></p>
-    </div>
-    <p class="hero-reason" id="h-reason"></p>
-    <div class="hero-edge">
-      <span class="hero-edge-num" id="h-edge">…</span>
-      <span class="hero-edge-label">Net edge after ask and fee</span>
-    </div>
-    <dl class="hero-grid">
-      <div><dt>Model probability</dt><dd id="h-model">…</dd></div>
-      <div><dt>Ask plus fee</dt><dd id="h-cost">…</dd></div>
-      <div><dt>BTC spot</dt><dd id="h-spot">…</dd></div>
-      <div><dt>Price to beat</dt><dd id="h-beat">…</dd></div>
-      <div><dt>Spread</dt><dd id="h-spread">…</dd></div>
-      <div><dt>Feed gap, Coinbase vs Kraken</dt><dd id="h-gap">…</dd></div>
-    </dl>
-    <p class="hero-foot" id="h-foot"></p>
-  </section>
 
   <section class="metrics" aria-label="Performance scorecard">
     <div class="metric">
@@ -92,6 +69,28 @@
       </table>
     </div>
     <dl class="rows calls-totals" id="calls-totals"></dl>
+  </section>
+
+  <section class="hero" aria-labelledby="hero-h">
+    <h2 id="hero-h" class="sr-only">Latest decision</h2>
+    <div class="hero-head">
+      <p class="hero-action" id="h-action">…</p>
+      <p class="hero-side" id="h-side"></p>
+    </div>
+    <p class="hero-reason" id="h-reason"></p>
+    <div class="hero-edge">
+      <span class="hero-edge-num" id="h-edge">…</span>
+      <span class="hero-edge-label">Net edge after ask and fee</span>
+    </div>
+    <dl class="hero-grid">
+      <div><dt>Model probability</dt><dd id="h-model">…</dd></div>
+      <div><dt>Ask plus fee</dt><dd id="h-cost">…</dd></div>
+      <div><dt>BTC spot</dt><dd id="h-spot">…</dd></div>
+      <div><dt>Price to beat</dt><dd id="h-beat">…</dd></div>
+      <div><dt>Spread</dt><dd id="h-spread">…</dd></div>
+      <div><dt>Feed gap, Coinbase vs Kraken</dt><dd id="h-gap">…</dd></div>
+    </dl>
+    <p class="hero-foot" id="h-foot"></p>
   </section>
 
   <section class="feed" id="panel-feed" aria-label="Decision feed">

@@ -43,11 +43,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* Top bar */
 .topbar { border-bottom: var(--border); background: var(--bg); }
-.topbar-inner { display: flex; align-items: center; gap: var(--s3); min-height: 64px; flex-wrap: wrap; padding-top: var(--s2); padding-bottom: var(--s2); }
+.topbar-inner { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); min-height: 64px; flex-wrap: nowrap; padding-top: var(--s2); padding-bottom: var(--s2); }
+.topbar-left { display: flex; align-items: center; gap: var(--s3); min-width: 0; }
 .wordmark { font-weight: 700; font-size: 20px; letter-spacing: 0.04em; }
 .mode-tag { border: var(--border); padding: 2px 8px; font-size: 13px; font-weight: 600; }
 .spacer { flex: 1; }
-.updated { font-size: 13px; color: var(--muted); }
+.updated { margin-top: var(--s2); font-size: 14px; color: var(--muted); }
+.metrics { margin-top: 0; }
+.hero { margin-top: var(--s6); }
 .btn { min-height: 44px; min-width: 44px; padding: 0 var(--s4); border: var(--border); background: var(--bg); font-weight: 600; font-size: 14px; transition: background-color 150ms ease, color 150ms ease; }
 .btn:hover { background: var(--surface); }
 .btn:active { background: var(--ink); color: var(--on-ink); }
@@ -192,3 +195,4 @@ table.decisions td.reasons { color: var(--muted); min-width: 180px; }
   table.calls-table td.fee { grid-row: 4; grid-column: 1; }
   table.calls-table td.outcome { grid-row: 4; grid-column: 2 / -1; }
 }
+.mode-tag { white-space: nowrap; }

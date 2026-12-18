@@ -1,0 +1,231 @@
+"""Authenticated Bayse trading client (live auto-trader).
+
+Verified from official docs on 2026-12-18 (https://docs.bayse.markets/authentication):
+
+* Read endpoints: header ``X-Public-Key: pk_*``.
+* Write endpoints: ``X-Public-Key``, ``X-Timestamp`` (Unix seconds) and
+  ``X-Signature`` = base64(HMAC-SHA256(secret, "{ts}.{METHOD}.{path}.{bodyHash}")),
+  where bodyHash is the SHA-256 hex digest of the exact body bytes (empty string
+  when there is no body).
+* Place order: ``POST /v1/pm/events/{eventId}/markets/{marketId}/orders``.
+* Cancel: ``DELETE /v1/pm/orders/{orderId}``.
+* Balances: ``GET /v1/wallet/assets``. Portfolio: ``GET /v1/pm/portfolio``.
+  Orders: ``GET /v1/pm/orders``, ``GET /v1/pm/orders/{orderId}``.
+
+Credentials come only from the environment (``BAYSE_PUBLIC_KEY``,
+``BAYSE_SECRET_KEY``) and are redacted from every error message and repr.
+Nothing here is called unless the live gate has passed.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import os
+import re
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Any
+
+import httpx
+
+BASE_URL = "https://relay.bayse.markets"
+PUBLIC_KEY_ENV = "BAYSE_PUBLIC_KEY"
+SECRET_KEY_ENV = "BAYSE_SECRET_KEY"
+
+_SECRET_RE = re.compile(r"\b[ps]k_(?:live|test)?_?[A-Za-z0-9]{6,}")
+
+
+class BayseTradingError(RuntimeError):
+    """Authenticated Bayse request failed (message is secret-redacted)."""
+
+
+def redact_secrets(text: str, *secrets: str | None) -> str:
+    for s in secrets:
+        if s:
+            text = text.replace(s, "[REDACTED]")
+    return _SECRET_RE.sub("[REDACTED]", text)
+
+
+@dataclass(frozen=True)
+class BayseCredentials:
+    public_key: str
+    secret_key: str
+
+    def __repr__(self) -> str:
+        return "BayseCredentials(public_key=[REDACTED], secret_key=[REDACTED])"
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> BayseCredentials | None:
+        env = os.environ if env is None else env
+        pk = (env.get(PUBLIC_KEY_ENV) or "").strip()
+        sk = (env.get(SECRET_KEY_ENV) or "").strip()
+        if not pk or not sk:
+            return None
+        return cls(pk, sk)
+
+
+def body_hash(body: bytes | str) -> str:
+    data = body.encode() if isinstance(body, str) else body
+    return hashlib.sha256(data).hexdigest()
+
+
+def signing_payload(timestamp: int, method: str, path: str, body: bytes | str) -> str:
+    digest = body_hash(body) if body else ""
+    return f"{timestamp}.{method.upper()}.{path}.{digest}"
+
+
+def sign(secret_key: str, payload: str) -> str:
+    mac = hmac.new(secret_key.encode(), payload.encode(), hashlib.sha256).digest()
+    return base64.b64encode(mac).decode()
+
+
+def write_headers(
+    creds: BayseCredentials, method: str, path: str, body: bytes | str, timestamp: int
+) -> dict[str, str]:
+    payload = signing_payload(timestamp, method, path, body)
+    headers = {
+        "X-Public-Key": creds.public_key,
+        "X-Timestamp": str(timestamp),
+        "X-Signature": sign(creds.secret_key, payload),
+    }
+    if body:
+        headers["Content-Type"] = "application/json"
+    return headers
+
+
+def build_limit_buy(
+    outcome_id: str,
+    amount_ngn: Decimal | int,
+    price: Decimal,
+    *,
+    time_in_force: str = "GTD",
+    expires_at: str | None = None,
+) -> dict[str, Any]:
+    """NGN LIMIT BUY body. ``amount`` is the NGN amount to spend."""
+    if not (Decimal("0.01") <= price <= Decimal("0.99")):
+        raise ValueError("limit price must be between 0.01 and 0.99")
+    amount = Decimal(amount_ngn)
+    body: dict[str, Any] = {
+        "side": "BUY",
+        "outcomeId": outcome_id,
+        "amount": int(amount) if amount == int(amount) else float(amount),
+        "type": "LIMIT",
+        "price": float(price),
+        "currency": "NGN",
+        "timeInForce": time_in_force,
+    }
+    if time_in_force == "GTD":
+        if not expires_at:
+            raise ValueError("GTD orders require expiresAt")
+        body["expiresAt"] = expires_at
+    return body
+
+
+def encode_body(body: Mapping[str, Any]) -> bytes:
+    return json.dumps(body, separators=(",", ":")).encode()
+
+
+class BayseTradingClient:
+    def __init__(
+        self,
+        creds: BayseCredentials,
+        base_url: str = BASE_URL,
+        transport: httpx.BaseTransport | None = None,
+        clock: Callable[[], float] = time.time,
+        timeout_s: float = 10.0,
+    ) -> None:
+        self._creds = creds
+        self.base_url = base_url.rstrip("/")
+        self._clock = clock
+        self._client = httpx.Client(timeout=timeout_s, transport=transport)
+
+    def __repr__(self) -> str:
+        return "BayseTradingClient(creds=[REDACTED])"
+
+    def close(self) -> None:
+        self._client.close()
+
+    def _redact(self, text: str) -> str:
+        return redact_secrets(text, self._creds.public_key, self._creds.secret_key)
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        body: bytes | None = None,
+        params: Mapping[str, Any] | None = None,
+        write: bool = False,
+    ) -> Any:
+        if write:
+            headers = write_headers(self._creds, method, path, body or b"", int(self._clock()))
+        else:
+            headers = {"X-Public-Key": self._creds.public_key}
+        try:
+            resp = self._client.request(
+                method, self.base_url + path, headers=headers, content=body, params=params
+            )
+        except httpx.HTTPError as exc:
+            raise BayseTradingError(
+                self._redact(f"{method} {path} failed: {type(exc).__name__}: {exc}")
+            ) from None
+        if resp.status_code >= 400:
+            raise BayseTradingError(
+                self._redact(f"{method} {path} HTTP {resp.status_code}: {resp.text[:300]}")
+            )
+        try:
+            return resp.json() if resp.content else {}
+        except ValueError:
+            raise BayseTradingError(f"{method} {path}: response was not JSON") from None
+
+    # Reads ---------------------------------------------------------------
+
+    def get_assets(self) -> list[dict[str, Any]]:
+        data = self._request("GET", "/v1/wallet/assets")
+        assets = data.get("assets") if isinstance(data, dict) else data
+        return [a for a in (assets or []) if isinstance(a, dict)]
+
+    def balances(self) -> dict[str, Decimal]:
+        out: dict[str, Decimal] = {}
+        for a in self.get_assets():
+            sym = str(a.get("symbol", "")).upper()
+            if sym:
+                out[sym] = out.get(sym, Decimal(0)) + Decimal(str(a.get("availableBalance", 0)))
+        return out
+
+    def get_portfolio(self) -> list[dict[str, Any]]:
+        data = self._request("GET", "/v1/pm/portfolio")
+        rows = data.get("outcomeBalances") if isinstance(data, dict) else data
+        return [r for r in (rows or []) if isinstance(r, dict)]
+
+    def list_orders(self, status: str | None = None, **filters: Any) -> list[dict[str, Any]]:
+        params: dict[str, Any] = {"page": 1, "size": 50, **filters}
+        if status:
+            params["status"] = status
+        data = self._request("GET", "/v1/pm/orders", params=params)
+        rows = data.get("orders") if isinstance(data, dict) else data
+        return [r for r in (rows or []) if isinstance(r, dict)]
+
+    def get_order(self, order_id: str) -> dict[str, Any]:
+        data = self._request("GET", f"/v1/pm/orders/{order_id}")
+        if isinstance(data, dict) and isinstance(data.get("order"), dict):
+            return dict(data["order"])
+        return dict(data) if isinstance(data, dict) else {}
+
+    # Writes --------------------------------------------------------------
+
+    def place_limit_buy(
+        self, event_id: str, market_id: str, body: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        path = f"/v1/pm/events/{event_id}/markets/{market_id}/orders"
+        data = self._request("POST", path, body=encode_body(body), write=True)
+        return dict(data) if isinstance(data, dict) else {}
+
+    def cancel_order(self, order_id: str) -> dict[str, Any]:
+        data = self._request("DELETE", f"/v1/pm/orders/{order_id}", write=True)
+        return dict(data) if isinstance(data, dict) else {}

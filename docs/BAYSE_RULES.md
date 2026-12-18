@@ -121,3 +121,53 @@ Source: https://docs.bayse.markets/concepts/fees
   returns events, and records `geoblock_known = False`. It does not prove the
   location is allowed to trade. No geoblock-evasion code exists or will be added
   (AGENTS.md section 2.7).
+
+## Authenticated trading API (verified from official docs, 2026-12-18)
+
+Sources: https://docs.bayse.markets/authentication, /api-reference/pm/place-order,
+/api-reference/pm/cancel-order, /api-reference/pm/list-orders,
+/api-reference/pm/get-order, /api-reference/wallet/get-assets,
+/api-reference/pm/get-portfolio, /api-reference/user/create-api-key.
+All of this is **verified from docs only and untested live** until keys exist.
+
+### Authentication
+- Key pair: public key `pk_*` and secret key `sk_*`. The secret is shown only once at creation.
+- Read endpoints: header `X-Public-Key: <public key>`.
+- Write endpoints: `X-Public-Key`, `X-Timestamp` (Unix seconds) and `X-Signature`
+  = base64(HMAC-SHA256(secret, `{timestamp}.{METHOD}.{path}.{bodyHash}`)).
+  `bodyHash` is the SHA-256 hex digest of the exact body bytes, or an empty
+  string when there is no body (payload then ends with a trailing dot).
+  `path` excludes the query string. Timestamp window: 300 s.
+- Env vars used by Kairos: `BAYSE_PUBLIC_KEY`, `BAYSE_SECRET_KEY`.
+- Where to create keys: https://app.bayse.markets/settings/api-keys, or in the
+  web app via More > Account Settings > API Keys (Developer Tool section).
+
+### Endpoints
+| Action | Method and path | Auth |
+|---|---|---|
+| Place order | `POST /v1/pm/events/{eventId}/markets/{marketId}/orders` | write |
+| Cancel order | `DELETE /v1/pm/orders/{orderId}` (CLOB `open`/`partial_filled` only) | write |
+| List orders | `GET /v1/pm/orders?status=open&currency=NGN...` | read |
+| Get order | `GET /v1/pm/orders/{orderId}` | read |
+| Balances | `GET /v1/wallet/assets` (`assets[].symbol`, `availableBalance`) | read |
+| Portfolio | `GET /v1/pm/portfolio` (`outcomeBalances[]`) | read |
+
+### Place-order body
+- `side` `BUY`/`SELL`; `outcomeId` (UUID); `amount` = amount to spend on a buy,
+  in the given currency (minimum $1 USD / NGN 100); `type` `LIMIT`/`MARKET`;
+  `currency` `USD` (default) or `NGN`; `price` limit price 0.01-0.99 (required
+  for LIMIT); `timeInForce` `GTC` (limit default), `GTD`, `FAK`, `FOK`;
+  `expiresAt` ISO 8601 required for `GTD`; `postOnly`, `stpMode` optional.
+- NGN 200 limit buy: `{"side":"BUY","outcomeId":...,"amount":200,"type":"LIMIT",
+  "price":0.30,"currency":"NGN","timeInForce":"GTD","expiresAt":...}`.
+- Response: `{engine, order}`; CLOB order has `id`, `status` (`pending`, `open`,
+  `partial_filled`, `filled`, `cancelled`, `rejected`, `expired`), `quantity`,
+  `filledSize`, `avgFillPrice`, `fee`.
+- BTC 15m markets are CLOB (observed in recorded data).
+
+### Caveats / untested
+- Whether `amount` on a CLOB LIMIT buy is the NGN spend including fee is not
+  stated explicitly; docs say "amount to spend (buy)".
+- Whether NGN orders settle at NGN 100 per winning share is from earlier notes
+  ("A winning share pays $1 or NGN 100"); settlement P&L uses that.
+- Signing of paths and exact body serialisation must match byte-for-byte.

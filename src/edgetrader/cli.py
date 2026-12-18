@@ -121,6 +121,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="offline read-only preview of /last, /status, /positions and /report",
     )
 
+    la = sub.add_parser("live-auto", help="live NGN 200 Bayse auto-trader (starts disarmed; gated)")
+    la.add_argument("--db", type=Path, default=None, help="dedicated live state DB")
+    la.add_argument(
+        "--i-understand-real-money",
+        action="store_true",
+        help="required together with TRADING_MODE=live and Bayse credentials",
+    )
+    la.add_argument("--dry-run", action="store_true", help="never place orders")
+    la.add_argument("--duration", type=float, default=None, help="stop after N seconds")
+    la.add_argument("--no-telegram", action="store_true", help="do not poll Telegram")
+
     for name, milestone in _FUTURE_COMMANDS.items():
         sub.add_parser(name, help=f"not implemented yet ({milestone})")
     return parser
@@ -618,6 +629,37 @@ def _run_telegram(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_live_auto(args: argparse.Namespace) -> int:
+    import os
+
+    from edgetrader.exec.live_runner import DEFAULT_LIVE_DB, build_from_env, run
+    from edgetrader.logging_setup import setup_logging
+    from edgetrader.telegram.bot import TelegramClient
+
+    setup_logging(os.environ.get("LOG_LEVEL", "INFO"))
+    trader, tg_config = build_from_env(
+        understand_flag=args.i_understand_real_money and not args.dry_run,
+        db_path=args.db or DEFAULT_LIVE_DB,
+    )
+    mode = "LIVE-CAPABLE (starts disarmed)" if trader.live_allowed else "DRY-RUN"
+    print(f"live-auto: {mode}; gate: {', '.join(trader.gate_reasons) or 'open'}")
+    tg = None
+    if not args.no_telegram:
+        if not tg_config.token or not tg_config.allowed_chat_ids:
+            print(
+                "Telegram token/allowlist not set; refusing to start without --no-telegram",
+                file=sys.stderr,
+            )
+            return 2
+        tg = TelegramClient(tg_config.token)
+    trader.preload()
+    try:
+        run(trader, tg, tg_config, duration_s=args.duration)
+    finally:
+        trader.store.close()
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     command: str = args.command
@@ -648,6 +690,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if command == "kill":
         return _run_kill(args)
+
+    if command == "live-auto":
+        return _run_live_auto(args)
 
     if command == "telegram":
         return _run_telegram(args)

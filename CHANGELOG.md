@@ -4,6 +4,40 @@ All notable changes to the Python rebuild are recorded here.
 
 ## [Unreleased] - rebuild/v2-python
 
+### M4: Decision engine, paper broker, decision journal (2026-12-18)
+
+Added:
+- `strategy/engine.py`: BUILD_SPEC section 6 decision engine. Break-even prices
+  with the Bayse fee, overround and normalization, baseline model estimate,
+  fee-aware taker EV for Up and Down using the market's own `fee_rate`, maker EV
+  with a fill-probability haircut, edge gate
+  (`p - (ask + fee_per_share) > k*sigma_p + slippage`, k default 1.0, never below
+  1.0 in live mode), spread/depth/minimum-order/time/stale/disagreeing-feed gates,
+  fractional Kelly sizing (default 0.25, max 0.5) capped by per-market cap,
+  correlated cap (same and previous window) and risk budget, no averaging down.
+  Returns a typed `Decision` with reason codes. A large model-vs-market gap is
+  recorded as a warning and never increases size.
+- `venue/paper.py`: `PaperBroker` implementing `VenueAdapter` over a read-only
+  provider. Limit orders only; GTC/IOC/GTD; simulated latency; taker fills walk
+  the book (depth-limited, VWAP) with the Bayse taker fee deducted from shares;
+  maker fills only when the ask trades strictly through the limit, 0 maker fee;
+  auto-cancel before window end; settlement at $1/$0 per share; restore helpers
+  for restart.
+- `exec/runner.py` and `edgetrader paper` (`--db`, `--interval`, `--duration`,
+  `--bankroll`, `--kelly-frac`, `--k-sigma`, `--slippage-bps`). Simulated orders
+  only. Journals every decision (ENTER and PASS), persists orders, fills and
+  positions, reconciles open orders and positions from SQLite on startup.
+- `store/db.py`: schema version 2 adds `cost`, `settled`, `payout`,
+  `window_start_utc` to `positions`; helpers for decisions, orders, fills,
+  positions.
+- `tests/test_strategy.py`, `tests/test_paper_broker.py`.
+
+Live paper smoke test (25 s, 19:05 WAT): 5 decisions, all PASS with
+`MODEL_UNAVAILABLE`, because volatility needs at least 5 returns and the runner
+starts with no price history. A longer 75 s run: 14 decisions, all PASS
+(5 MODEL_UNAVAILABLE, then NEGATIVE_EV / EDGE_BELOW_HURDLE / ZERO_STAKE,
+some SPREAD_TOO_WIDE, one INSUFFICIENT_DEPTH). No paper orders.
+
 ### M3: Baseline probability model + calibration report (2026-12-18)
 
 Added:

@@ -1,6 +1,6 @@
 # edgetrader-bot
 
-## Status: Python rebuild in progress (Milestone M3)
+## Status: Python rebuild in progress (Milestone M4)
 
 Following the Phase 0 audit (`AUDIT.md`), the project is being **rebuilt on a clean
 Python 3.11+ skeleton** targeting **Bayse Market**, for **BTC Up/Down 15-minute**
@@ -19,7 +19,8 @@ deleted.
 | M1 | Python skeleton, `math/` + tests, CI | Done on branch `rebuild/v2-python` |
 | M2 | Market discovery + data recorder | Done on branch `rebuild/v2-python` |
 | M3 | Baseline probability model + calibration report | Done on branch `rebuild/v2-python` |
-| M4–M8 | Decision engine, paper broker, risk, reports, backtest, gated live | Not started |
+| M4 | Decision engine, paper broker, decision journal | Done on branch `rebuild/v2-python` |
+| M5–M8 | Risk controls, reports, backtest, gated live | Not started |
 
 ## Layout (rebuild)
 
@@ -103,6 +104,22 @@ squared error of the probability; always saying 50% scores 0.25), log loss
 calibration slope/intercept, and the market's own prices for comparison. It
 says plainly when there is too little data to judge. `calibrate` reads the
 database read-only unless `--log-run` is passed.
+
+## Paper trading (M4)
+
+`edgetrader paper` runs the decision engine on live public Bayse data and
+simulates orders. It never places a real order. Every decision, including every
+PASS, is written to the `decisions` table with its reason codes.
+
+```bash
+edgetrader paper --db data/paper.db --interval 5 --bankroll 1000 --kelly-frac 0.25
+```
+
+The engine enters only when the model's edge beats the price plus Bayse's taker
+fee by more than `k * sigma_p` plus a slippage buffer, and the market passes the
+spread, depth, minimum-order, time-to-expiry and data-freshness checks. The paper
+broker fills taker orders by walking the order book and fills resting orders only
+if the price trades through the limit.
 
 ## Honest expectations
 

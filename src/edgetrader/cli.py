@@ -1,7 +1,8 @@
 """Command-line interface (BUILD_SPEC.md section 11).
 
 Implemented: version, config, record (M2, read-only data recorder),
-calibrate (M3, baseline model calibration report).
+calibrate (M3, baseline model calibration report),
+paper (M4, simulated paper trading; never places real orders).
 The other subcommands report "not implemented" until their milestone.
 """
 
@@ -18,7 +19,6 @@ from edgetrader import __version__
 from edgetrader.config import load_settings
 
 _FUTURE_COMMANDS: dict[str, str] = {
-    "paper": "M4",
     "backtest": "M7",
     "report": "M6",
     "kill": "M5",
@@ -82,6 +82,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--log-run",
         action="store_true",
         help="append a model_runs row (writes to the database; off by default)",
+    )
+
+    paper = sub.add_parser("paper", help="paper-trade with simulated orders (never real orders)")
+    paper.add_argument("--db", type=Path, default=None, help="SQLite path (default from config)")
+    paper.add_argument("--interval", type=float, default=5.0, help="seconds between cycles")
+    paper.add_argument("--duration", type=float, default=None, help="stop after N seconds")
+    paper.add_argument("--bankroll", type=Decimal, default=Decimal("1000"), help="paper bankroll")
+    paper.add_argument("--kelly-frac", type=Decimal, default=None, help="Kelly fraction (<= 0.5)")
+    paper.add_argument(
+        "--k-sigma", type=Decimal, default=Decimal("1.0"), help="edge gate multiplier"
+    )
+    paper.add_argument(
+        "--slippage-bps", type=Decimal, default=Decimal("50"), help="slippage buffer in bps of $1"
     )
 
     for name, milestone in _FUTURE_COMMANDS.items():
@@ -293,6 +306,71 @@ def _run_calibrate(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_paper(args: argparse.Namespace) -> int:
+    from edgetrader.data.btc_feeds import default_feeds
+    from edgetrader.exec.runner import PaperConfig, PaperRunner
+    from edgetrader.logging_setup import setup_logging
+    from edgetrader.store import db
+    from edgetrader.strategy.engine import EngineConfig
+    from edgetrader.venue.bayse import BaysePublicClient
+
+    settings = load_settings()
+    setup_logging(settings.log_level)
+    log = logging.getLogger("edgetrader.paper")
+    if not settings.is_paper:
+        log.warning("TRADING_MODE is not paper, but the paper command only simulates orders")
+
+    kelly_frac = args.kelly_frac if args.kelly_frac is not None else settings.kelly_fraction
+    try:
+        engine = EngineConfig(
+            k_sigma=args.k_sigma,
+            slippage_buffer=args.slippage_bps / Decimal(10000),
+            kelly_fraction=kelly_frac,
+        )
+    except ValueError as exc:
+        print(f"invalid paper settings: {exc}", file=sys.stderr)
+        return 2
+    if args.bankroll <= 0:
+        print("--bankroll must be positive", file=sys.stderr)
+        return 2
+
+    db_path = args.db or settings.journal_db_path
+    client = BaysePublicClient(base_url=settings.bayse_api_url)
+    availability = client.check_availability()
+    log.info(
+        "availability check",
+        extra={"reachable": availability.reachable, "detail": availability.detail},
+    )
+    if not availability.reachable:
+        log.error("Bayse is not reachable; paper runner not started")
+        client.close()
+        return 1
+    feeds = default_feeds()
+    conn = db.connect(db_path)
+    runner = PaperRunner(
+        client,
+        feeds,
+        conn,
+        PaperConfig(interval_s=args.interval, bankroll=args.bankroll, engine=engine),
+    )
+    try:
+        runner.run(duration_s=args.duration)
+    finally:
+        summary = runner.summary()
+        summary.update(
+            {
+                f"db_{t}": db.count_rows(conn, t)
+                for t in ("decisions", "orders", "fills", "positions")
+            }
+        )
+        log.info("paper summary", extra={**summary, "db": str(db_path)})
+        conn.close()
+        client.close()
+        for feed in feeds:
+            feed.close()
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     command: str = args.command
@@ -317,6 +395,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if command == "calibrate":
         return _run_calibrate(args)
+
+    if command == "paper":
+        return _run_paper(args)
 
     if command == "live":
         settings = load_settings()

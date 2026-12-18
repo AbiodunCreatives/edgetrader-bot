@@ -16,7 +16,7 @@ from typing import Any
 
 from edgetrader.timeutil import to_iso, utc_now
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 _TABLES = frozenset(
     {
@@ -182,6 +182,12 @@ _MIGRATIONS: dict[int, tuple[str, ...]] = {
         )
         """,
     ),
+    2: (
+        "ALTER TABLE positions ADD COLUMN cost TEXT",
+        "ALTER TABLE positions ADD COLUMN settled INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE positions ADD COLUMN payout TEXT",
+        "ALTER TABLE positions ADD COLUMN window_start_utc TEXT",
+    ),
 }
 
 
@@ -298,6 +304,72 @@ def count_model_runs(conn: sqlite3.Connection, model_name: str) -> int:
         "SELECT COUNT(*) FROM model_runs WHERE model_name = ?", (model_name,)
     ).fetchone()
     return int(row[0])
+
+
+def insert_decision(conn: sqlite3.Connection, row: dict[str, Any]) -> int:
+    """Append one decision (ENTER or PASS) to the journal."""
+    columns = ", ".join(row)
+    placeholders = ", ".join("?" for _ in row)
+    cur = conn.execute(
+        f"INSERT INTO decisions ({columns}) VALUES ({placeholders})", tuple(row.values())
+    )
+    conn.commit()
+    return int(cur.lastrowid or 0)
+
+
+def upsert_order(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
+    data = dict(row)
+    columns = ", ".join(data)
+    placeholders = ", ".join("?" for _ in data)
+    updates = ", ".join(f"{c} = excluded.{c}" for c in data if c != "order_id")
+    conn.execute(
+        f"INSERT INTO orders ({columns}) VALUES ({placeholders}) "
+        f"ON CONFLICT(order_id) DO UPDATE SET {updates}",
+        tuple(data.values()),
+    )
+    conn.commit()
+
+
+def insert_fill(conn: sqlite3.Connection, row: dict[str, Any]) -> bool:
+    inserted = _insert_ignore(conn, "fills", row)
+    conn.commit()
+    return inserted
+
+
+def upsert_position(conn: sqlite3.Connection, row: dict[str, Any]) -> None:
+    data = dict(row)
+    columns = ", ".join(data)
+    placeholders = ", ".join("?" for _ in data)
+    updates = ", ".join(
+        f"{c} = excluded.{c}" for c in data if c not in ("market_id", "outcome_id", "mode")
+    )
+    conn.execute(
+        f"INSERT INTO positions ({columns}) VALUES ({placeholders}) "
+        f"ON CONFLICT(market_id, outcome_id, mode) DO UPDATE SET {updates}",
+        tuple(data.values()),
+    )
+    conn.commit()
+
+
+def load_open_orders(conn: sqlite3.Connection, mode: str = "paper") -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT * FROM orders WHERE mode = ? AND status = 'open' ORDER BY created_ts_utc",
+        (mode,),
+    ).fetchall()
+
+
+def load_positions(conn: sqlite3.Connection, mode: str = "paper") -> list[sqlite3.Row]:
+    return conn.execute("SELECT * FROM positions WHERE mode = ?", (mode,)).fetchall()
+
+
+def max_paper_order_number(conn: sqlite3.Connection) -> int:
+    rows = conn.execute("SELECT order_id FROM orders WHERE mode = 'paper'").fetchall()
+    best = 0
+    for r in rows:
+        tail = str(r[0]).rsplit("-", 1)[-1]
+        if tail.isdigit():
+            best = max(best, int(tail))
+    return best
 
 
 def count_rows(conn: sqlite3.Connection, table: str) -> int:

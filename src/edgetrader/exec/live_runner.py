@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from edgetrader.data.btc_feeds import check_disagreement, default_feeds
+from edgetrader.exec import receipts
 from edgetrader.exec.live_auto import (
     HARD_DAILY_SPEND_NGN,
     Candidate,
@@ -91,6 +92,10 @@ def cents(x: object) -> str:
     return f"{Decimal(str(x)) * 100:.1f}".rstrip("0").rstrip(".") + "¢"
 
 
+def ngn2(x: object, symbol: str) -> str:
+    return "n/a" if x is None else f"{symbol}{Decimal(str(x)):,.2f}"
+
+
 def pct(x: object, signed: bool = False) -> str:
     if x is None:
         return "n/a"
@@ -136,6 +141,91 @@ def settle_card(t: Mapping[str, Any]) -> str:
     )
 
 
+class Notice:
+    """An outbox item: the existing text card plus an optional PNG receipt renderer."""
+
+    def __init__(self, text: str, image: Callable[[], bytes] | None, caption: str) -> None:
+        self.text = text
+        self.image = image
+        self.caption = caption
+
+
+def _render(fn: Callable[[], bytes]) -> bytes | None:
+    try:
+        return fn()
+    except Exception as exc:  # never let a drawing error block a notification
+        log.warning("receipt render failed: %s", type(exc).__name__)
+        return None
+
+
+def send_receipt(
+    tg: Any,
+    chat_id: int,
+    text: str,
+    image: Callable[[], bytes] | None,
+    caption: str,
+    token: str | None = None,
+) -> None:
+    """Send the PNG receipt when possible, otherwise fall back to the text message."""
+    png = _render(image) if image is not None else None
+    send_photo = getattr(tg, "send_photo", None)
+    if png is not None and callable(send_photo):
+        try:
+            send_photo(chat_id, png, caption)
+            return
+        except Exception as exc:
+            log.warning("sendPhoto failed, falling back to text: %s", redact(str(exc), token))
+    tg.send_message(chat_id, text)
+
+
+def _order_notice(row: Mapping[str, Any], dry: bool) -> Notice:
+    def image() -> bytes:
+        return receipts.buy_receipt(
+            side=str(row["side"]),
+            limit_price=row["limit_price"],
+            stake_ngn=row["stake_ngn"],
+            model_p=row.get("model_p"),
+            edge=row.get("edge"),
+            order_id=row.get("order_id"),
+            status=row.get("status"),
+            dry_run=dry,
+            created=row.get("created_utc"),
+        )
+
+    head = "🧪 Kairos dry run · would buy" if dry else "🔵 Kairos buy order placed"
+    return Notice(order_card(row, dry), image, f"{head} · {row['side']}")
+
+
+def _settle_notice(
+    t: Mapping[str, Any],
+    *,
+    filled_shares: Decimal,
+    spent: Decimal,
+    winner: str | None,
+    settled_at: datetime,
+) -> Notice:
+    pnl = Decimal(str(t.get("pnl_ngn") or 0))
+    won = pnl >= 0
+    avg = spent / filled_shares / Decimal(100) if filled_shares > 0 else t.get("limit_price")
+
+    def image() -> bytes:
+        return receipts.settlement_receipt(
+            side=str(t["side"]),
+            won=won,
+            avg_price=avg,
+            shares=filled_shares,
+            cost_ngn=spent,
+            payout_ngn=t.get("payout_ngn"),
+            pnl_ngn=pnl,
+            event_outcome=("Yes" if str(winner).upper() == "UP" else "No") if winner else None,
+            order_id=t.get("order_id"),
+            settled_at=settled_at,
+        )
+
+    cap = f"{'🟢 Kairos settled · Won' if won else '🔴 Kairos settled · Lost'} · {t['side']}"
+    return Notice(settle_card(t), image, cap)
+
+
 class LiveAutoTrader:
     def __init__(
         self,
@@ -164,7 +254,9 @@ class LiveAutoTrader:
         self.recorder_db = recorder_db
         self.armed = False  # always disarmed at startup
         self.history: list[PricePoint] = []
-        self.outbox: list[str] = []
+        self.outbox: list[Notice] = []
+        self.last_receipt: Callable[[], bytes] | None = None
+        self.last_caption = ""
         self.last_skip = ""
         self.dry_windows: set[str] = set()
 
@@ -181,16 +273,56 @@ class LiveAutoTrader:
                 "Send /unkill confirm, then /auto on."
             )
         self.armed = True
+        self._set_action_receipt(
+            "Auto-Trading Armed",
+            "Armed",
+            "green",
+            [
+                ("Status", f"Armed · placing {naira(self.stake)} orders"),
+                ("Stake", f"{naira(self.stake)}/trade"),
+                (
+                    "Daily Cap",
+                    f"{naira(self.store.day_spend(self._day()))} / {naira(HARD_DAILY_SPEND_NGN)}",
+                ),
+                ("Filter", f"{cents(self.min_ask)}–{cents(self.max_ask)} ask · >+1% net edge"),
+                ("Mode", "Live"),
+            ],
+            "🟢 Kairos auto-trading armed",
+        )
         return "🟢 AUTO-TRADING ARMED\n₦200 per trade · ₦2,000/day cap"
 
     def disarm(self) -> str:
         self.armed = False
+        self._set_action_receipt(
+            "Auto-Trading Paused",
+            "Paused",
+            "amber",
+            [
+                ("Status", "Disarmed · no new live orders"),
+                ("Spent Today", self._spent_txt()),
+                ("Trades Today", self._trades_txt()),
+                ("Open Position", self._position_txt()),
+            ],
+            "⚪ Kairos auto-trading paused",
+        )
         return "⚪ AUTO-TRADING DISARMED\nNo new live orders."
 
     def kill(self, reason: str) -> str:
         self.armed = False
         self.store.trip_kill(reason)
         cancelled = self._cancel_open_orders()
+        self._set_action_receipt(
+            "Kill Switch",
+            "Kill Switch",
+            "red",
+            [
+                ("Status", "Halted & Locked"),
+                ("Cancelled Open Orders", str(cancelled)),
+                ("Spent Today", self._spent_txt()),
+                ("Recovery", "Send /unkill confirm"),
+            ],
+            "🔴 Kairos kill switch tripped",
+        )
         return (
             "🔴 KILL SWITCH TRIPPED\n"
             "Auto-trading disarmed and halted.\n"
@@ -248,9 +380,89 @@ class LiveAutoTrader:
             ]
         )
 
+    # --- receipts ------------------------------------------------------------
+
+    @staticmethod
+    def _day() -> str:
+        return utc_now().strftime("%Y-%m-%d")
+
+    def _spent_txt(self) -> str:
+        return f"{naira(self.store.day_spend(self._day()))} / {naira(HARD_DAILY_SPEND_NGN)}"
+
+    def _trades_txt(self) -> str:
+        return f"{self.store.day_trades(self._day())} (max 10)"
+
+    def _position_txt(self) -> str:
+        opens = self.store.open_trades()
+        if not opens:
+            return "none"
+        o = opens[0]
+        return f"{o['side']} {naira(o['stake_ngn'])} ({o['status']})"
+
+    def _set_action_receipt(
+        self,
+        title: str,
+        badge: str,
+        tone: str,
+        rows: list[tuple[str, str]],
+        caption: str,
+    ) -> None:
+        stamp = utc_now()
+        self.last_receipt = lambda: receipts.action_receipt(
+            title=title, badge=badge, tone=tone, rows=rows, timestamp=stamp
+        )
+        self.last_caption = caption
+
+    def _balance_snapshot(self) -> tuple[str, Callable[[], bytes] | None]:
+        text = self.balance_text()
+        if self.read_client is None:
+            return text, None
+        try:
+            bal = self.read_client.balances()
+        except BayseTradingError:
+            return text, None
+        spent = self.store.day_spend(self._day())
+        remaining = max(Decimal(0), HARD_DAILY_SPEND_NGN - spent)
+        rows = [
+            ("NGN Available", ngn2(bal.get("NGN"), "₦")),
+            ("USD Available", ngn2(bal.get("USD"), "$")),
+            ("Spent Today", self._spent_txt()),
+            ("Remaining Daily Budget", naira(remaining)),
+        ]
+        self._set_action_receipt("Balance Snapshot", "Balance", "blue", rows, "💰 Kairos balance")
+        return text, self.last_receipt
+
+    def _status_receipt(self) -> None:
+        killed = self.store.kill_tripped()
+        if killed:
+            badge, tone = "Killed", "red"
+        elif self.armed:
+            badge, tone = "Armed", "green"
+        else:
+            badge, tone = "Disarmed", "slate"
+        rows = [
+            ("Status", f"{badge} · {'Live' if self.live_allowed else 'dry-run'}"),
+        ]
+        if self.read_client is not None:
+            try:
+                bal = self.read_client.balances()
+                rows.append(("NGN Balance", ngn2(bal.get("NGN"), "₦")))
+            except BayseTradingError:
+                pass
+        rows += [
+            ("Daily Spend", self._spent_txt()),
+            ("Trades Today", self._trades_txt()),
+            ("Open Position", self._position_txt()),
+            ("Stake Cap", f"{naira(self.stake)}/trade"),
+            ("Filter", f"{cents(self.min_ask)}–{cents(self.max_ask)} ask"),
+        ]
+        self._set_action_receipt("Auto-Trader Status", badge, tone, rows, "📊 Kairos auto status")
+
     # --- telegram ------------------------------------------------------------
 
     def handle_command(self, text: str) -> str:
+        self.last_receipt = None
+        self.last_caption = ""
         stripped = text.strip()
         if stripped.lower().startswith("/connect") or _KEY_LIKE.search(stripped):
             return KEY_WARNING
@@ -266,8 +478,10 @@ class LiveAutoTrader:
                 return pre(self.arm())
             if args == ["off"]:
                 return pre(self.disarm())
+            self._status_receipt()
             return pre(self.status_text())
         if cmd == "/auto_status":
+            self._status_receipt()
             return pre(self.status_text())
         if cmd == "/kill":
             return pre(self.kill(" ".join(parts[1:]) or "manual kill from Telegram"))
@@ -275,9 +489,20 @@ class LiveAutoTrader:
             if args != ["confirm"]:
                 return pre("Not cleared. Send exactly:\n/unkill confirm")
             self.store.clear_kill()
+            self._set_action_receipt(
+                "Kill Switch Cleared",
+                "Unlocked",
+                "blue",
+                [
+                    ("Status", "Cleared · Disarmed"),
+                    ("Next Step", "Send /auto on to arm"),
+                ],
+                "🔵 Kairos kill switch cleared",
+            )
             return pre("🟢 KILL SWITCH CLEAR\nStill disarmed. Send /auto on to arm.")
         if cmd == "/balance":
-            return pre(self.balance_text())
+            text_bal, _ = self._balance_snapshot()
+            return pre(text_bal)
         return pre("Unknown command.\n\n" + HELP)
 
     # --- market loop ---------------------------------------------------------
@@ -419,7 +644,7 @@ class LiveAutoTrader:
         if dry:
             self.dry_windows.add(market.market_id)
             self.store.record_trade(row)
-            self.outbox.append(order_card(row, dry=True))
+            self.outbox.append(_order_notice(row, dry=True))
             return row
         assert self.trading is not None and best.limit_price is not None
         expires = close - timedelta(seconds=ORDER_EXPIRY_BEFORE_CLOSE_S)
@@ -444,9 +669,15 @@ class LiveAutoTrader:
         except BayseTradingError as exc:
             self.store.update_trade(trade_id, status="failed", updated_utc=to_iso(utc_now()))
             row.update(status="failed")
-            self.outbox.append(pre(f"⚠️ LIVE ORDER FAILED\n{redact_secrets(str(exc))[:200]}"))
+            self.outbox.append(
+                Notice(
+                    pre(f"⚠️ LIVE ORDER FAILED\n{redact_secrets(str(exc))[:200]}"),
+                    None,
+                    "",
+                )
+            )
             return row
-        self.outbox.append(order_card(row, dry=False))
+        self.outbox.append(_order_notice(row, dry=False))
         return row
 
     def _refresh_orders(self, now: datetime) -> None:
@@ -492,7 +723,15 @@ class LiveAutoTrader:
             updated_utc=to_iso(now),
         )
         if filled_shares > 0:
-            self.outbox.append(settle_card({**dict(t), "payout_ngn": payout, "pnl_ngn": pnl}))
+            self.outbox.append(
+                _settle_notice(
+                    {**dict(t), "payout_ngn": payout, "pnl_ngn": pnl},
+                    filled_shares=filled_shares,
+                    spent=spent,
+                    winner=winner,
+                    settled_at=now,
+                )
+            )
 
 
 def run(
@@ -509,13 +748,16 @@ def run(
     cycles = 0
     chats = sorted(config.allowed_chat_ids)
 
-    def broadcast(text: str) -> None:
+    def broadcast(notice: Notice | str) -> None:
         if tg is None:
             return
+        if isinstance(notice, str):
+            notice = Notice(notice, None, "")
+        text = notice.text if notice.text.startswith("<pre>") else pre(notice.text)
         for chat in chats:
             try:
-                tg.send_message(chat, text if text.startswith("<pre>") else pre(text))
-            except RuntimeError as exc:
+                send_receipt(tg, chat, text, notice.image, notice.caption, config.token)
+            except Exception as exc:
                 log.warning("send failed: %s", redact(str(exc), config.token))
 
     while True:
@@ -540,15 +782,22 @@ def run(
                     continue
                 reply = trader.handle_command(str(msg["text"]))
                 try:
-                    tg.send_message(int(str(chat_id)), reply)
-                except RuntimeError as exc:
+                    send_receipt(
+                        tg,
+                        int(str(chat_id)),
+                        reply,
+                        trader.last_receipt,
+                        trader.last_caption,
+                        config.token,
+                    )
+                except Exception as exc:
                     log.warning("reply failed: %s", redact(str(exc), config.token))
         try:
             trader.cycle()
         except Exception as exc:
             log.warning("cycle error: %s", redact_secrets(f"{type(exc).__name__}: {exc}"))
-        for text in trader.outbox:
-            broadcast(text)
+        for notice in trader.outbox:
+            broadcast(notice)
         trader.outbox.clear()
         if max_cycles is not None and cycles >= max_cycles:
             return

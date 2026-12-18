@@ -128,6 +128,26 @@ class TelegramClient:
             payload["parse_mode"] = "HTML"
         self._call("sendMessage", payload, timeout=20.0)
 
+    def send_photo(self, chat_id: int, png: bytes, caption: str = "") -> None:
+        """Upload a PNG receipt via multipart sendPhoto."""
+        url = f"https://api.telegram.org/bot{self._token}/sendPhoto"
+        data = {"chat_id": str(chat_id)}
+        if caption:
+            data["caption"] = caption[:1000]
+        try:
+            post: Any = self._transport.post  # multipart upload, outside the JSON protocol
+            response = post(
+                url, data=data, files={"photo": ("receipt.png", png, "image/png")}, timeout=30.0
+            )
+            payload = response.json()
+        except Exception as exc:
+            raise RuntimeError(
+                redact(f"Telegram sendPhoto failed: {type(exc).__name__}: {exc}", self._token)
+            ) from None
+        if not isinstance(payload, dict) or not payload.get("ok"):
+            desc = payload.get("description") if isinstance(payload, dict) else "bad response"
+            raise RuntimeError(redact(f"Telegram sendPhoto error: {desc}", self._token))
+
 
 ReportFn = Callable[[Path], str]
 

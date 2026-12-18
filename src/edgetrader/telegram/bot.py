@@ -246,11 +246,11 @@ class CommandHandler:
     def handle_text(self, text: str) -> str:
         parts = text.strip().split()
         if not parts:
-            return HELP_TEXT
+            return pre(HELP_TEXT)
         cmd = parts[0].lower().split("@", 1)[0]
         args = parts[1:]
         if cmd in ("/start", "/help"):
-            return HELP_TEXT
+            return pre(HELP_TEXT)
         if cmd == "/status":
             return pre(self._read(lambda c: status_text(c, self.db_path, self.kill_flag_path)))
         if cmd == "/positions":
@@ -259,17 +259,17 @@ class CommandHandler:
             return pre(self._read(lambda c: latest_card(c, self.kill_flag_path)))
         if cmd == "/report":
             if not self.db_path.exists():
-                return f"Database not found: {self.db_path.name}"
+                return pre(f"Database not found: {self.db_path.name}")
             try:
                 return pre(self.report_fn(self.db_path))
             except sqlite3.DatabaseError as exc:
-                return f"Cannot read database: {exc}"
+                return pre(f"Cannot read database: {exc}")
         if cmd == "/kill":
             reason = " ".join(args).strip() or "manual kill from Telegram"
             return pre(self._kill(reason[:200]))
         if cmd == "/unkill":
             return pre(self._unkill(args))
-        return "Unknown command.\n\n" + HELP_TEXT
+        return pre("Unknown command.\n\n" + HELP_TEXT)
 
     def handle_update(self, update: Mapping[str, Any]) -> tuple[int, str] | None:
         """Return (chat_id, reply) for an authorized message, else None (ignored)."""

@@ -412,3 +412,14 @@ def test_reads_do_not_modify_db(paper_db: Path) -> None:
     for cmd in ("/status", "/positions", "/last", "/report"):
         h.handle_update(upd(42, cmd))
     assert paper_db.read_bytes() == before
+
+
+def test_help_and_start_escape_html(paper_db: Path) -> None:
+    h = handler(paper_db)
+    for cmd in ("/start", "/help", "/unknown"):
+        reply = h.handle_update(upd(42, cmd))
+        assert reply is not None
+        body = reply[1]
+        assert body.startswith("<pre>") and body.endswith("</pre>")
+        assert "<why>" not in body
+        assert "&lt;why&gt;" in body

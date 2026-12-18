@@ -74,6 +74,6 @@ def test_cli_config_shows_paper(
 
 
 def test_cli_future_commands_report_not_implemented(capsys: pytest.CaptureFixture[str]) -> None:
-    for command in ("paper", "backtest", "report", "calibrate", "kill", "live"):
+    for command in ("paper", "backtest", "report", "kill", "live"):
         assert main([command]) == 2
         assert "not implemented" in capsys.readouterr().err

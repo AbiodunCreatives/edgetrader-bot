@@ -4,6 +4,36 @@ All notable changes to the Python rebuild are recorded here.
 
 ## [Unreleased] - rebuild/v2-python
 
+### M3: Baseline probability model + calibration report (2026-12-18)
+
+Added:
+- `model/baseline.py`: baseline `p_up = Phi(ln(S_t/S0) / (sigma*sqrt(tau_eff)))`
+  with zero drift. `S_t` is the Coinbase/Kraken spot consensus, a stand-in for the
+  Chainlink 60-second TWAP. EWMA realized volatility per square-root second from
+  irregular ticks. Bayse TWAP adjustment: before the final 60 s,
+  `tau_eff = tau - 40`; inside the final 60 s, the already-averaged part is fixed
+  from observed ticks and the remaining variance is reduced (approximation
+  documented in the module docstring). Ties resolve Up. Handles ended windows,
+  zero/tiny sigma, and missing inputs; clips probabilities to [1e-6, 1 - 1e-6].
+  `ModelEstimate` carries `p_hat`, `sigma_p` (default 0.10 until calibrated) and a
+  feature snapshot. Market-as-reference helper normalizes Up/Down prices
+  (proportional, power or Shin) and flags large model-vs-market gaps as a warning
+  to recheck the model.
+- `model/calibration.py`: 5% reliability table, Brier score, log loss, logistic
+  calibration slope/intercept, naive 50% comparison (Brier 0.25, log loss ln 2),
+  empirical `sigma_p` (sqrt of holdout Brier), Platt and isotonic recalibration
+  (pure numpy) fitted on the earlier chronological split and scored on the later
+  holdout, and a plain-language verdict that says when the sample is too small.
+- `model/dataset.py`: builds one forecast per resolved market at a fixed offset
+  before window end (default 300 s), using only ticks and books received at or
+  before the decision time.
+- `edgetrader calibrate --db ... [--min-samples] [--recalibrate none|platt|isotonic]
+  [--holdout-frac] [--decision-offset] [--log-run]`. Opens the database read-only;
+  `--log-run` appends a `model_runs` row. With too little data it reports how many
+  resolved markets are usable and prints no scores.
+- `store/db.py`: `insert_model_run`, `count_model_runs`.
+- `tests/test_model.py`, `tests/test_calibration.py`.
+
 ### M2: Bayse discovery, BTC feeds, SQLite recorder (2026-12-18)
 
 Verified Bayse rules are in `docs/BAYSE_RULES.md`.

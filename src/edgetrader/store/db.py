@@ -274,6 +274,32 @@ def upsert_outcome(conn: sqlite3.Connection, outcome: dict[str, Any]) -> None:
     )
 
 
+def insert_model_run(
+    conn: sqlite3.Connection,
+    model_name: str,
+    variant: str,
+    params_json: str,
+    metrics_json: str,
+    notes: str | None = None,
+) -> int:
+    """Append a model evaluation record (multiple-testing guard: every run is kept)."""
+    cur = conn.execute(
+        "INSERT INTO model_runs "
+        "(run_ts_utc, model_name, variant, params_json, metrics_json, notes) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (to_iso(utc_now()), model_name, variant, params_json, metrics_json, notes),
+    )
+    conn.commit()
+    return int(cur.lastrowid or 0)
+
+
+def count_model_runs(conn: sqlite3.Connection, model_name: str) -> int:
+    row = conn.execute(
+        "SELECT COUNT(*) FROM model_runs WHERE model_name = ?", (model_name,)
+    ).fetchone()
+    return int(row[0])
+
+
 def count_rows(conn: sqlite3.Connection, table: str) -> int:
     if table not in _TABLES:
         raise ValueError(f"unknown table {table}")

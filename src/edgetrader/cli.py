@@ -1,6 +1,7 @@
 """Command-line interface (BUILD_SPEC.md section 11).
 
-Implemented: version, config, record (M2, read-only data recorder).
+Implemented: version, config, record (M2, read-only data recorder),
+calibrate (M3, baseline model calibration report).
 The other subcommands report "not implemented" until their milestone.
 """
 
@@ -20,7 +21,6 @@ _FUTURE_COMMANDS: dict[str, str] = {
     "paper": "M4",
     "backtest": "M7",
     "report": "M6",
-    "calibrate": "M3",
     "kill": "M5",
     "live": "M8",
 }
@@ -54,6 +54,35 @@ def build_parser() -> argparse.ArgumentParser:
         help="flag BTC feeds differing by more than this many bps",
     )
     record.add_argument("--depth", type=int, default=10, help="order book levels per side")
+
+    cal = sub.add_parser("calibrate", help="baseline model calibration report from recorded data")
+    cal.add_argument("--db", type=Path, default=None, help="SQLite path (default from config)")
+    cal.add_argument(
+        "--min-samples",
+        type=int,
+        default=100,
+        help="minimum evaluated forecasts before judging the model (default 100)",
+    )
+    cal.add_argument(
+        "--recalibrate",
+        choices=("none", "platt", "isotonic"),
+        default="none",
+        help="optional recalibration fitted on the training split only",
+    )
+    cal.add_argument(
+        "--holdout-frac", type=float, default=0.3, help="chronological holdout fraction"
+    )
+    cal.add_argument(
+        "--decision-offset",
+        type=float,
+        default=300.0,
+        help="seconds before window end at which each forecast is made",
+    )
+    cal.add_argument(
+        "--log-run",
+        action="store_true",
+        help="append a model_runs row (writes to the database; off by default)",
+    )
 
     for name, milestone in _FUTURE_COMMANDS.items():
         sub.add_parser(name, help=f"not implemented yet ({milestone})")
@@ -114,6 +143,156 @@ def _run_record(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run_calibrate(args: argparse.Namespace) -> int:
+    import json
+    import sqlite3
+
+    from edgetrader.model.calibration import NAIVE_BRIER, NAIVE_LOG_LOSS, ScoreSet, evaluate
+    from edgetrader.model.dataset import DatasetConfig, build_dataset
+    from edgetrader.store import db
+
+    settings = load_settings()
+    db_path = args.db or settings.journal_db_path
+    if not Path(db_path).exists():
+        print(f"database not found: {db_path}", file=sys.stderr)
+        return 1
+
+    # Read-only open: calibration never changes recorded data. The only write is
+    # the model_runs log, and only when --log-run is given.
+    uri = Path(db_path).resolve().as_uri() + "?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    conn.row_factory = sqlite3.Row
+    try:
+        cfg = DatasetConfig(decision_offset_seconds=args.decision_offset)
+        data = build_dataset(conn, cfg)
+    except sqlite3.DatabaseError as exc:
+        print(f"cannot read recorder database {db_path}: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        conn.close()
+
+    print("edgetrader calibrate: baseline model (BTC 15m Up/Down, Bayse)")
+    print(f"database: {db_path} (opened read-only)")
+    print(
+        f"decision point: {args.decision_offset:g}s before window end; "
+        f"resolved markets with a recorded outcome: {data.resolved_markets}"
+    )
+    if data.tick_range[0]:
+        print(f"BTC tick history: {data.tick_range[0]} to {data.tick_range[1]}")
+    else:
+        print("BTC tick history: none recorded")
+    print(f"resolved markets usable for the model: {len(data.rows)}")
+    for reason, count in sorted(data.skipped.items()):
+        print(f"  skipped {count}: {reason}")
+
+    if not data.rows:
+        print(
+            "\nNot enough data to calibrate yet. A usable market needs a recorded outcome, "
+            "a price to beat, and BTC ticks recorded before its decision time (including "
+            "enough history to estimate volatility). Markets that resolved before recording "
+            "started have outcomes but no tick history. No scores are reported."
+        )
+        return 0
+
+    rows = sorted(data.rows, key=lambda r: r.decision_ts)
+    report = evaluate(
+        [r.p_hat for r in rows],
+        [r.outcome_up for r in rows],
+        market_probs=[r.p_market for r in rows],
+        recalibrate=args.recalibrate,
+        holdout_frac=args.holdout_frac,
+        min_samples=args.min_samples,
+    )
+
+    def fmt(value: float | None, digits: int = 4) -> str:
+        return "n/a" if value is None else f"{value:.{digits}f}"
+
+    def line(name: str, s: ScoreSet | None) -> str:
+        if s is None:
+            return f"  {name:<28} n/a"
+        return (
+            f"  {name:<28} n={s.n:<5} Brier={fmt(s.brier)}  log loss={fmt(s.log_loss)}  "
+            f"slope={fmt(s.slope, 3)}  intercept={fmt(s.intercept, 3)}"
+        )
+
+    print(
+        f"\nSplit (chronological): train={report.n_train}, holdout={report.n_holdout} "
+        f"(holdout fraction {args.holdout_frac:g}); recalibration: {args.recalibrate}"
+    )
+    print("Scores (lower Brier / log loss is better):")
+    print(line("baseline, all forecasts", report.raw_all))
+    print(line("baseline, holdout", report.raw_holdout))
+    if report.recalibrated_holdout is not None:
+        print(line(f"{args.recalibrate} recalibrated, holdout", report.recalibrated_holdout))
+    if report.market_holdout is not None:
+        print(line("market mid, holdout", report.market_holdout))
+    print(
+        f"  {'naive 50% baseline':<28}        Brier={NAIVE_BRIER:.4f}  "
+        f"log loss={NAIVE_LOG_LOSS:.4f}"
+    )
+    print("  slope/intercept: logistic calibration fit; 1 and 0 mean perfectly calibrated.")
+
+    print("\nReliability table on the evaluated holdout (5% bins, non-empty only):")
+    print("  bin          count  mean forecast  Up frequency  gap")
+    for b in report.reliability:
+        if b.count:
+            print(
+                f"  {b.lower:.2f}-{b.upper:.2f}    {b.count:>5}  {fmt(b.mean_predicted):>13}  "
+                f"{fmt(b.empirical_up_frequency):>12}  {fmt(b.gap)}"
+            )
+    if report.sigma_p_empirical is None:
+        print(
+            "\nEmpirical sigma_p: not estimated (holdout smaller than --min-samples); "
+            "the model keeps its conservative default."
+        )
+    else:
+        print(f"\nEmpirical sigma_p (sqrt of holdout Brier): {report.sigma_p_empirical:.4f}")
+    for note in report.notes:
+        print(f"note: {note}")
+    print(f"\nVerdict: {report.verdict}")
+    print(
+        "Note: forecasts use Coinbase/Kraken spot as a stand-in for the Chainlink 60s TWAP "
+        "that settles these markets. No performance claim is made."
+    )
+
+    if args.log_run:
+        wconn = db.connect(db_path)
+        try:
+            previous = db.count_model_runs(wconn, "baseline")
+            metrics = {
+                "n_total": report.n_total,
+                "n_holdout": report.n_holdout,
+                "brier_holdout": report.raw_holdout.brier,
+                "log_loss_holdout": report.raw_holdout.log_loss,
+                "brier_all": report.raw_all.brier,
+                "log_loss_all": report.raw_all.log_loss,
+                "recalibrated_brier_holdout": (
+                    report.recalibrated_holdout.brier if report.recalibrated_holdout else None
+                ),
+                "sigma_p_empirical": report.sigma_p_empirical,
+                "verdict": report.verdict,
+            }
+            params = {
+                "decision_offset_seconds": args.decision_offset,
+                "holdout_frac": args.holdout_frac,
+                "min_samples": args.min_samples,
+                "recalibrate": args.recalibrate,
+                "recalibrator": report.recalibrator_params,
+            }
+            run_id = db.insert_model_run(
+                wconn,
+                "baseline",
+                f"recalibrate={args.recalibrate}",
+                json.dumps(params),
+                json.dumps(metrics),
+                f"run #{previous + 1} for this model; compare variants with care",
+            )
+        finally:
+            wconn.close()
+        print(f"\nLogged model_runs row id={run_id} (run #{previous + 1} for baseline).")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     command: str = args.command
@@ -135,6 +314,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if command == "record":
         return _run_record(args)
+
+    if command == "calibrate":
+        return _run_calibrate(args)
 
     if command == "live":
         settings = load_settings()

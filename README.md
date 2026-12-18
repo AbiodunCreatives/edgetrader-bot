@@ -1,6 +1,6 @@
 # edgetrader-bot
 
-## Status: Python rebuild in progress (Milestone M2)
+## Status: Python rebuild in progress (Milestone M3)
 
 Following the Phase 0 audit (`AUDIT.md`), the project is being **rebuilt on a clean
 Python 3.11+ skeleton** targeting **Bayse Market**, for **BTC Up/Down 15-minute**
@@ -18,7 +18,8 @@ deleted.
 | M0 | Audit + plan | Done, confirmed |
 | M1 | Python skeleton, `math/` + tests, CI | Done on branch `rebuild/v2-python` |
 | M2 | Market discovery + data recorder | Done on branch `rebuild/v2-python` |
-| M3–M8 | Model, paper engine, risk, reports, backtest, gated live | Not started |
+| M3 | Baseline probability model + calibration report | Done on branch `rebuild/v2-python` |
+| M4–M8 | Decision engine, paper broker, risk, reports, backtest, gated live | Not started |
 
 ## Layout (rebuild)
 
@@ -29,7 +30,7 @@ src/edgetrader/
   venue/        # VenueAdapter + read-only Bayse public adapter (M2)
   data/         # discovery, BTC feeds, recorder (M2)
   math/         # odds, normalization, EV, Kelly, fees, sample size (M1)
-  model/        # probability estimators + calibration (M3)
+  model/        # baseline probability model + calibration (M3)
   strategy/     # decision engine (M4)
   risk/         # limits, sizing, kill switch (M5)
   exec/         # order placement, fill tracking (M4/M8)
@@ -84,6 +85,24 @@ what is still unknown) are in [`docs/BAYSE_RULES.md`](docs/BAYSE_RULES.md).
 Bayse's taker fee is `feeRate x shares x price x max(1 - price, 0.5)`, which is
 not the Polymarket formula in the build spec. The observed BTC 15-minute fee
 rate is 0.10, and makers pay no fee.
+
+## Baseline model and calibration (M3)
+
+The baseline estimates P(Up) from how far BTC is from the price to beat, how
+much time is left, and how volatile BTC has been recently, adjusted for Bayse's
+60-second TWAP settlement (ties resolve Up).
+
+```bash
+edgetrader calibrate --db data/recorder.db
+edgetrader calibrate --db data/recorder.db --recalibrate platt --holdout-frac 0.3
+```
+
+The report shows a reliability table (5% bands), the Brier score (average
+squared error of the probability; always saying 50% scores 0.25), log loss
+(punishes confident wrong calls; always saying 50% scores about 0.693),
+calibration slope/intercept, and the market's own prices for comparison. It
+says plainly when there is too little data to judge. `calibrate` reads the
+database read-only unless `--log-run` is passed.
 
 ## Honest expectations
 

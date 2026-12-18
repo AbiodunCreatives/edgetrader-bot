@@ -52,7 +52,10 @@ from edgetrader.venue.bayse_trading import (
     BayseTradingClient,
     BayseTradingError,
     build_limit_buy,
+    extract_order_id,
+    filled_shares_of,
     redact_secrets,
+    unwrap_order,
 )
 
 log = logging.getLogger("edgetrader.live_auto")
@@ -62,6 +65,9 @@ DEFAULT_LIVE_DB = Path("/workspace/edgetrader-data/kairos_live_auto.db")
 POLL_S = 5.0
 VOL_LOOKBACK_S = 1800
 ORDER_EXPIRY_BEFORE_CLOSE_S = 90
+ORDER_MATCH_WINDOW_S = 120  # Bayse order createdAt must be within 2 min of our record
+UNMATCHED_GRACE_S = 300  # close an order-less trade 5 min after its window closes
+CLOSED_UNFILLED = ("cancelled", "expired", "rejected")
 
 _KEY_LIKE = re.compile(r"\b(?:pk|sk)_[A-Za-z0-9_]{6,}|\b[0-9a-fA-F]{40,}\b")
 
@@ -755,10 +761,14 @@ class LiveAutoTrader:
         trade_id = self.store.record_trade(row)  # counted before sending: fail closed
         try:
             resp = self.trading.place_limit_buy(market.event_id, market.market_id, body)
-            inner = resp.get("order")
-            order: dict[str, Any] = inner if isinstance(inner, dict) else resp
-            order_id = str(order.get("id") or "") or None
+            order = unwrap_order(resp)
+            order_id = extract_order_id(resp)
             status = str(order.get("status") or "pending")
+            if order_id is None:
+                log.warning(
+                    "place order response had no order id; keys=%s",
+                    sorted(resp) if isinstance(resp, dict) else type(resp).__name__,
+                )
             self.store.update_trade(
                 trade_id, order_id=order_id, status=status, updated_utc=to_iso(utc_now())
             )
@@ -777,34 +787,112 @@ class LiveAutoTrader:
         self.outbox.append(_order_notice(row, dry=False))
         return row
 
-    def _refresh_orders(self, now: datetime) -> None:
-        if self.trading is None:
-            return
-        for t in self.store.unsettled_with_orders():
-            try:
-                order = self.trading.get_order(str(t["order_id"]))
-            except BayseTradingError:
+    def _market_for(self, t: Any) -> Any:
+        try:
+            start = parse_iso(str(t["window_start_utc"]))
+            market = self.public.get_market_for_window(start)
+        except Exception:
+            return None
+        if market is not None and market.market_id != t["market_id"]:
+            return None
+        return market
+
+    def _find_order_on_bayse(self, t: Any) -> dict[str, Any] | None:
+        """Match an unsettled trade without order_id to a Bayse NGN BUY order."""
+        client = self.read_client
+        lister = getattr(client, "list_ngn_orders", None)
+        if not callable(lister):
+            return None
+        try:
+            orders = lister()
+        except BayseTradingError as exc:
+            log.warning("order list failed: %s", exc)
+            return None
+        created = parse_iso(str(t["created_utc"]))
+        known = self.store.known_order_ids()
+        best: tuple[float, dict[str, Any]] | None = None
+        for o in orders:
+            oid = extract_order_id(o)
+            if not oid or oid in known:
                 continue
-            status = str(order.get("status") or t["status"])
-            if status != t["status"]:
-                self.store.update_trade(int(t["id"]), status=status, updated_utc=to_iso(now))
-            market = None
+            if str(o.get("marketId") or "") != str(t["market_id"]):
+                continue
+            if str(o.get("side") or "BUY").upper() != "BUY":
+                continue
+            if o.get("outcomeId") and str(o["outcomeId"]) != str(t["outcome_id"]):
+                continue
+            label = str(o.get("outcomeLabel") or "")
+            if label and label.upper() != str(t["side"]).upper():
+                continue
             try:
-                start = parse_iso(str(t["window_start_utc"]))
-                market = self.public.get_market_for_window(start)
+                ts = parse_iso(str(o.get("createdAt") or "").replace("Z", "+00:00"))
             except Exception:
-                market = None
-            if market is not None and market.market_id != t["market_id"]:
-                market = None
-            if market is None or not getattr(market, "resolved_outcome", None):
                 continue
-            self._settle(t, order, market, now)
+            gap = abs((ts - created).total_seconds())
+            if gap > ORDER_MATCH_WINDOW_S:
+                continue
+            if best is None or gap < best[0]:
+                best = (gap, o)
+        return best[1] if best else None
+
+    def _close_unfilled(self, t: Any, status: str, now: datetime) -> None:
+        self.store.update_trade(
+            int(t["id"]),
+            settled=1,
+            status=status,
+            payout_ngn="0",
+            pnl_ngn="0",
+            filled_ngn="0",
+            updated_utc=to_iso(now),
+        )
+        log.info("trade %s closed unfilled (%s)", t["id"], status)
+
+    def _refresh_orders(self, now: datetime) -> None:
+        client = self.read_client
+        if client is None:
+            return
+        for t in self.store.unsettled_trades():
+            order_id = t["order_id"]
+            if not order_id:
+                found = self._find_order_on_bayse(t)
+                if found is not None:
+                    order_id = extract_order_id(found)
+                    self.store.update_trade(
+                        int(t["id"]), order_id=order_id, updated_utc=to_iso(now)
+                    )
+                    log.info("trade %s backfilled order id %s", t["id"], order_id)
+                    t = self.store.conn.execute(
+                        "SELECT * FROM trades WHERE id = ?", (int(t["id"]),)
+                    ).fetchone()
+            order: dict[str, Any] | None = None
+            if order_id:
+                try:
+                    order = client.get_order(str(order_id))
+                except BayseTradingError:
+                    order = None
+            if order is not None:
+                status = str(order.get("status") or t["status"])
+                if status != t["status"]:
+                    self.store.update_trade(int(t["id"]), status=status, updated_utc=to_iso(now))
+                if status in CLOSED_UNFILLED and filled_shares_of(order) == 0:
+                    self._close_unfilled(t, status, now)
+                    continue
+            market = self._market_for(t)
+            resolved = market is not None and bool(getattr(market, "resolved_outcome", None))
+            if order is not None:
+                if resolved:
+                    self._settle(t, order, market, now)
+                continue
+            # No order on Bayse for this trade.
+            close = parse_iso(str(t["window_start_utc"])) + timedelta(minutes=15)
+            if (resolved or now >= close) and now >= close + timedelta(seconds=UNMATCHED_GRACE_S):
+                self._close_unfilled(t, "unmatched", now)
 
     def _settle(self, t: Any, order: Mapping[str, Any], market: Any, now: datetime) -> None:
         from edgetrader.data.recorder import winner_label_from_resolved
 
         winner = winner_label_from_resolved(market.resolved_outcome)
-        filled_shares = Decimal(str(order.get("quantity") or 0))
+        filled_shares = filled_shares_of(order)
         spent = Decimal(str(order.get("amount") or t["stake_ngn"]))
         if str(order.get("status")) in ("cancelled", "expired", "rejected") and filled_shares == 0:
             spent = Decimal(0)

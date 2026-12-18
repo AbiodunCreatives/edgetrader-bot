@@ -233,6 +233,20 @@ class LiveStore:
             )
         )
 
+    def unsettled_trades(self) -> list[sqlite3.Row]:
+        """Every unsettled live trade, including ones whose order_id was never saved."""
+        return list(
+            self.conn.execute(
+                "SELECT * FROM trades WHERE settled = 0 AND status != 'dry_run' ORDER BY id"
+            )
+        )
+
+    def known_order_ids(self) -> set[str]:
+        rows = self.conn.execute(
+            "SELECT order_id FROM trades WHERE order_id IS NOT NULL"
+        ).fetchall()
+        return {str(r[0]) for r in rows}
+
     def unsettled_with_orders(self) -> list[sqlite3.Row]:
         return list(
             self.conn.execute("SELECT * FROM trades WHERE settled = 0 AND order_id IS NOT NULL")

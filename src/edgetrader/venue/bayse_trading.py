@@ -211,11 +211,24 @@ class BayseTradingClient:
         rows = data.get("orders") if isinstance(data, dict) else data
         return [r for r in (rows or []) if isinstance(r, dict)]
 
+    def list_ngn_orders(self, max_pages: int = 3) -> list[dict[str, Any]]:
+        """NGN orders. Bayse defaults GET /v1/pm/orders to USD, so currency is explicit."""
+        rows: list[dict[str, Any]] = []
+        for page in range(1, max_pages + 1):
+            data = self._request(
+                "GET", "/v1/pm/orders", params={"currency": "NGN", "page": page, "size": 50}
+            )
+            batch = data.get("orders") if isinstance(data, dict) else data
+            rows += [r for r in (batch or []) if isinstance(r, dict)]
+            pag = data.get("pagination") if isinstance(data, dict) else None
+            last = int(pag.get("lastPage") or 1) if isinstance(pag, dict) else 1
+            if page >= last:
+                break
+        return rows
+
     def get_order(self, order_id: str) -> dict[str, Any]:
         data = self._request("GET", f"/v1/pm/orders/{order_id}")
-        if isinstance(data, dict) and isinstance(data.get("order"), dict):
-            return dict(data["order"])
-        return dict(data) if isinstance(data, dict) else {}
+        return unwrap_order(data)
 
     # Writes --------------------------------------------------------------
 
@@ -229,3 +242,40 @@ class BayseTradingClient:
     def cancel_order(self, order_id: str) -> dict[str, Any]:
         data = self._request("DELETE", f"/v1/pm/orders/{order_id}", write=True)
         return dict(data) if isinstance(data, dict) else {}
+
+
+def unwrap_order(resp: Any) -> dict[str, Any]:
+    """Return the order object from any Bayse order response shape."""
+    if not isinstance(resp, dict):
+        return {}
+    for key in ("order", "data", "result"):
+        inner = resp.get(key)
+        if isinstance(inner, dict):
+            nested = inner.get("order")
+            return dict(nested) if isinstance(nested, dict) else dict(inner)
+    return dict(resp)
+
+
+def extract_order_id(resp: Any) -> str | None:
+    """Find the order id in id / orderId / order_id, nested or flat."""
+    order = unwrap_order(resp)
+    for source in (order, resp if isinstance(resp, dict) else {}):
+        for key in ("id", "orderId", "order_id"):
+            value = source.get(key)
+            if isinstance(value, str | int) and str(value).strip():
+                return str(value).strip()
+    return None
+
+
+def filled_shares_of(order: Mapping[str, Any]) -> Decimal:
+    """Filled shares: Bayse list/get orders report filledSize (quantity on some shapes)."""
+    for key in ("filledSize", "quantity", "filledQuantity"):
+        value = order.get(key)
+        if value not in (None, ""):
+            try:
+                shares = Decimal(str(value))
+            except Exception:
+                continue
+            if shares > 0:
+                return shares
+    return Decimal(0)

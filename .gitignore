@@ -13,3 +13,24 @@ dist/
 
 # Git
 .git/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Local data / journals
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.parquet
+
+# Kill switch file
+edgetrader.kill

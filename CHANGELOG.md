@@ -4,6 +4,27 @@ All notable changes to the Python rebuild are recorded here.
 
 ## [Unreleased] - rebuild/v2-python
 
+### M6: Replay backtest, closing-line value and edge report (2026-12-18)
+
+Added:
+- `backtest/replay.py`: chronological replay of recorded markets, book
+  snapshots, BTC ticks and outcomes through the real M3 baseline model, M4
+  decision engine, M4 paper broker (Bayse taker fees, depth walk, latency,
+  spread/cancel rules) and M5 risk manager. Only data with
+  `received_ts_utc <= t` is visible at a decision time; outcomes are used only
+  for settlement after the close. No network access. Lookahead violations are
+  counted and reported.
+- `report/metrics.py`: net-of-fees P&L, gross vs fees, hit rate, average edge
+  vs realized net return, max drawdown, bankroll curve, closing-line value
+  (closing mid of the bought side near the window close minus entry VWAP),
+  seeded bootstrap 95% confidence intervals for mean net return and mean CLV,
+  and honest verdicts: "insufficient sample / no performance claim" below the
+  minimum (100 trades by default; 30 for CLV).
+- Read-only `edgetrader backtest --db ...` and `edgetrader report --db ...`
+  (`--bankroll`, `--min-trades`, `--json`), opening SQLite with `mode=ro`,
+  including a calibration summary (model Brier, log loss, market Brier).
+- `tests/test_backtest.py`.
+
 ### M5: Hard-coded risk controls, kill switch, startup tick preload (2026-12-18)
 
 Added:

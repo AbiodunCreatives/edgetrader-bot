@@ -1,6 +1,6 @@
 # edgetrader-bot
 
-## Status: Python rebuild in progress (Milestone M5)
+## Status: Python rebuild in progress (Milestone M6)
 
 Following the Phase 0 audit (`AUDIT.md`), the project is being **rebuilt on a clean
 Python 3.11+ skeleton** targeting **Bayse Market**, for **BTC Up/Down 15-minute**
@@ -21,7 +21,8 @@ deleted.
 | M3 | Baseline probability model + calibration report | Done on branch `rebuild/v2-python` |
 | M4 | Decision engine, paper broker, decision journal | Done on branch `rebuild/v2-python` |
 | M5 | Hard-coded risk controls + kill switch | Done on branch `rebuild/v2-python` |
-| M6–M8 | Reports, backtest, gated live | Not started |
+| M6 | Replay backtest, CLV and edge report | Done on branch `rebuild/v2-python` |
+| M7–M8 | Telegram reports / gated live | Not started |
 
 ## Layout (rebuild)
 

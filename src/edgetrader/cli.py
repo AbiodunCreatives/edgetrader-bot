@@ -2,7 +2,8 @@
 
 Implemented: version, config, record (M2, read-only data recorder),
 calibrate (M3, baseline model calibration report),
-paper (M4, simulated paper trading; never places real orders).
+paper (M4, simulated paper trading; never places real orders),
+backtest and report (M6, read-only chronological replay and edge report).
 The other subcommands report "not implemented" until their milestone.
 """
 
@@ -14,13 +15,12 @@ import sys
 from collections.abc import Sequence
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 from edgetrader import __version__
 from edgetrader.config import load_settings
 
 _FUTURE_COMMANDS: dict[str, str] = {
-    "backtest": "M7",
-    "report": "M6",
     "live": "M8",
 }
 
@@ -95,6 +95,16 @@ def build_parser() -> argparse.ArgumentParser:
     paper.add_argument(
         "--slippage-bps", type=Decimal, default=Decimal("50"), help="slippage buffer in bps of $1"
     )
+
+    bt = sub.add_parser("backtest", help="replay recorded data chronologically (read-only)")
+    rp = sub.add_parser("report", help="edge report from a chronological replay (read-only)")
+    for p_ in (bt, rp):
+        p_.add_argument("--db", type=Path, required=True, help="recorded SQLite database")
+        p_.add_argument("--bankroll", type=Decimal, default=Decimal("1000"))
+        p_.add_argument(
+            "--min-trades", type=int, default=100, help="minimum trades before any verdict"
+        )
+        p_.add_argument("--json", action="store_true", help="print JSON instead of text")
 
     kill = sub.add_parser("kill", help="kill switch: on | off | status")
     kill.add_argument("action", choices=("on", "off", "status"))
@@ -410,6 +420,151 @@ def _run_kill(args: argparse.Namespace) -> int:
     return 0
 
 
+def _open_readonly(path: Path) -> Any:
+    import sqlite3
+
+    conn = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def _run_backtest_or_report(args: argparse.Namespace) -> int:
+    import json
+    import sqlite3
+    from collections import Counter
+
+    from edgetrader.backtest.replay import BacktestConfig, run_backtest
+    from edgetrader.model.calibration import brier_score, log_loss
+    from edgetrader.report.metrics import clv_verdict, summarize_trades
+
+    if not args.db.exists():
+        print(f"database not found: {args.db}", file=sys.stderr)
+        return 1
+    try:
+        conn = _open_readonly(args.db)
+        try:
+            result = run_backtest(conn, BacktestConfig(bankroll=args.bankroll))
+        finally:
+            conn.close()
+    except sqlite3.DatabaseError as exc:
+        print(f"cannot read database {args.db}: {exc}", file=sys.stderr)
+        return 1
+
+    trades = [t for t in result.trades if t.settled_at is not None]
+    stats = summarize_trades(
+        pnls=[t.pnl for t in trades],
+        costs=[t.cost for t in trades],
+        fees=[t.fee for t in trades],
+        wins=[bool(t.won) for t in trades],
+        edges=[t.edge for t in trades],
+        clvs=[t.clv for t in trades],
+        equity_curve=[v for _, v in result.equity_curve] or [result.bankroll_start],
+        min_trades=args.min_trades,
+    )
+    enters = sum(1 for d in result.decisions if d.action == "ENTER")
+    reasons: Counter[str] = Counter()
+    for d in result.decisions:
+        if d.action == "PASS":
+            reasons.update(d.reasons)
+
+    # Calibration on one forecast per replayed market (first decision with a model estimate).
+    first: dict[str, Any] = {}
+    for d in result.decisions:
+        if d.p_up is not None and d.outcome_up is not None and d.market_id not in first:
+            first[d.market_id] = d
+    cal_rows = list(first.values())
+    model_brier = market_brier = None
+    model_ll = None
+    if cal_rows:
+        model_brier = brier_score([d.p_up for d in cal_rows], [d.outcome_up for d in cal_rows])
+        model_ll = log_loss([d.p_up for d in cal_rows], [d.outcome_up for d in cal_rows])
+        mk = [d for d in cal_rows if d.market_p_up is not None]
+        if mk:
+            market_brier = brier_score([d.market_p_up for d in mk], [d.outcome_up for d in mk])
+
+    def f(x: Any, n: int = 4) -> str:
+        return "n/a" if x is None else f"{float(x):.{n}f}"
+
+    payload = {
+        "database": str(args.db),
+        "markets_total": result.markets_total,
+        "markets_resolved": result.markets_resolved,
+        "markets_replayed": result.markets_replayed,
+        "skipped": result.skipped,
+        "decisions": len(result.decisions),
+        "enter_decisions": enters,
+        "pass_reasons": dict(reasons),
+        "orders": len(result.orders),
+        "trades_settled": stats.n_trades,
+        "wins": stats.wins,
+        "hit_rate": stats.hit_rate,
+        "gross_pnl": str(stats.gross_pnl),
+        "fees": str(stats.fees),
+        "net_pnl": str(stats.net_pnl),
+        "avg_net_return": stats.avg_net_return,
+        "avg_edge_at_entry": stats.avg_edge,
+        "max_drawdown": str(stats.max_drawdown),
+        "bankroll_start": str(result.bankroll_start),
+        "bankroll_end": str(result.bankroll_end),
+        "return_ci_95": ([stats.return_ci.low, stats.return_ci.high] if stats.return_ci else None),
+        "clv_trades": stats.n_clv,
+        "avg_clv": stats.avg_clv,
+        "clv_ci_95": [stats.clv_ci.low, stats.clv_ci.high] if stats.clv_ci else None,
+        "clv_verdict": clv_verdict(stats.n_clv, stats.clv_ci),
+        "calibration_markets": len(cal_rows),
+        "model_brier": model_brier,
+        "model_log_loss": model_ll,
+        "market_brier": market_brier,
+        "lookahead_violations": result.lookahead_violations,
+        "verdict": stats.verdict,
+    }
+    if args.json:
+        print(json.dumps(payload, indent=2, default=str))
+        return 0
+
+    title = "backtest" if args.command == "backtest" else "report"
+    print(f"edgetrader {title}: chronological replay (read-only)")
+    print(f"database: {args.db}")
+    print(
+        f"markets: {result.markets_total} total, {result.markets_resolved} resolved, "
+        f"{result.markets_replayed} replayed"
+    )
+    for reason, count in sorted(result.skipped.items()):
+        print(f"  skipped {count}: {reason}")
+    print(
+        f"decisions: {len(result.decisions)} ({enters} ENTER, "
+        f"{len(result.decisions) - enters} PASS); orders: {len(result.orders)}; "
+        f"settled trades: {stats.n_trades}"
+    )
+    for reason, count in reasons.most_common(8):
+        print(f"  PASS {reason}: {count}")
+    print("\nTrades (net of Bayse fees):")
+    print(f"  wins / trades:     {stats.wins} / {stats.n_trades}  hit rate {f(stats.hit_rate)}")
+    print(f"  gross P&L:         {stats.gross_pnl:.4f}")
+    print(f"  fees:              {stats.fees:.4f}")
+    print(f"  net P&L:           {stats.net_pnl:.4f}")
+    print(f"  avg net return:    {f(stats.avg_net_return)}")
+    if stats.return_ci:
+        print(f"  95% bootstrap CI:  [{stats.return_ci.low:.4f}, {stats.return_ci.high:.4f}]")
+    print(f"  avg edge at entry: {f(stats.avg_edge)}")
+    print(f"  max drawdown:      {stats.max_drawdown:.4f}")
+    print(f"  bankroll:          {result.bankroll_start} -> {result.bankroll_end}")
+    print("\nClosing-line value (closing mid of bought side minus entry price):")
+    print(f"  trades with CLV:   {stats.n_clv}   avg CLV {f(stats.avg_clv)}")
+    if stats.clv_ci:
+        print(f"  95% bootstrap CI:  [{stats.clv_ci.low:.4f}, {stats.clv_ci.high:.4f}]")
+    print(f"  {clv_verdict(stats.n_clv, stats.clv_ci)}")
+    print("\nCalibration (first model forecast per replayed market):")
+    print(
+        f"  markets {len(cal_rows)}  model Brier {f(model_brier)}  "
+        f"model log loss {f(model_ll)}  market Brier {f(market_brier)}  "
+        "(naive 50%: Brier 0.25, log loss 0.6931)"
+    )
+    print(f"\nLookahead violations detected: {result.lookahead_violations}")
+    print(f"Verdict: {stats.verdict}")
+    return 0
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     command: str = args.command
@@ -440,6 +595,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if command == "kill":
         return _run_kill(args)
+
+    if command in ("backtest", "report"):
+        return _run_backtest_or_report(args)
 
     if command == "live":
         settings = load_settings()

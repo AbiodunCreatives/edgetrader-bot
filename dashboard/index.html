@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="description" content="Kairos paper-mode monitor for BTC 15-minute Up or Down markets. Read-only.">
+<meta name="robots" content="noindex">
+<title>Kairos paper monitor</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/Poppins-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/Poppins-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <span class="wordmark">KAIROS</span>
+    <span class="mode-tag">Paper mode</span>
+    <span class="spacer"></span>
+    <span class="updated" id="updated">Updated …</span>
+    <button class="btn refresh" id="refresh" type="button">Refresh</button>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <div class="title-block">
+    <h1>Kairos</h1>
+    <p class="subtitle">BTC 15-minute Up or Down, paper trading only</p>
+  </div>
+
+  <p class="status-line" id="status" role="status" aria-live="polite"></p>
+
+  <section class="hero" aria-labelledby="hero-h">
+    <h2 id="hero-h" class="sr-only">Latest decision</h2>
+    <div class="hero-head">
+      <p class="hero-action" id="h-action">…</p>
+      <p class="hero-side" id="h-side"></p>
+    </div>
+    <p class="hero-reason" id="h-reason"></p>
+    <div class="hero-edge">
+      <span class="hero-edge-num" id="h-edge">…</span>
+      <span class="hero-edge-label">Net edge after ask and fee</span>
+    </div>
+    <dl class="hero-grid">
+      <div><dt>Model probability</dt><dd id="h-model">…</dd></div>
+      <div><dt>Ask plus fee</dt><dd id="h-cost">…</dd></div>
+      <div><dt>BTC spot</dt><dd id="h-spot">…</dd></div>
+      <div><dt>Price to beat</dt><dd id="h-beat">…</dd></div>
+      <div><dt>Spread</dt><dd id="h-spread">…</dd></div>
+      <div><dt>Feed gap, Coinbase vs Kraken</dt><dd id="h-gap">…</dd></div>
+    </dl>
+    <p class="hero-foot" id="h-foot"></p>
+  </section>
+
+  <section class="metrics" aria-label="Paper account and recorder">
+    <div class="metric">
+      <p class="metric-value" id="m-bank">…</p>
+      <p class="metric-label">Paper bankroll</p>
+      <p class="metric-note" id="m-bank-note"></p>
+    </div>
+    <div class="metric">
+      <p class="metric-value" id="m-exp">…</p>
+      <p class="metric-label">Exposure, cap 20%</p>
+      <p class="metric-note" id="m-exp-note"></p>
+    </div>
+    <div class="metric">
+      <p class="metric-value" id="m-gap">…</p>
+      <p class="metric-label">Feed gap, halt above 20 bps</p>
+      <p class="metric-note" id="m-gap-note"></p>
+    </div>
+    <div class="metric">
+      <p class="metric-value" id="m-rec">…</p>
+      <p class="metric-label">48-hour recorder</p>
+      <div class="progress" role="progressbar" aria-label="Recorder progress" aria-valuemin="0" aria-valuemax="100" id="m-rec-bar"><span></span></div>
+      <p class="metric-note" id="m-rec-note"></p>
+    </div>
+  </section>
+
+  <div class="tabs" role="tablist" aria-label="Dashboard views">
+    <button role="tab" id="tab-feed" aria-controls="panel-feed" aria-selected="true" type="button">Decision feed</button>
+    <button role="tab" id="tab-rec" aria-controls="panel-rec" aria-selected="false" tabindex="-1" type="button">Recorder &amp; calibration</button>
+    <button role="tab" id="tab-risk" aria-controls="panel-risk" aria-selected="false" tabindex="-1" type="button">Risk guardrails</button>
+  </div>
+
+  <section role="tabpanel" id="panel-feed" aria-labelledby="tab-feed" tabindex="0">
+    <h2 class="section-h">BTC price, Coinbase spot</h2>
+    <hr class="rule">
+    <figure class="chart">
+      <svg id="spark" viewBox="0 0 600 180" role="img" aria-label="BTC price over the last recorded ticks" preserveAspectRatio="none"></svg>
+      <figcaption class="chart-cap"><span id="spark-range"></span><span id="spark-time" class="muted"></span></figcaption>
+    </figure>
+
+    <h2 class="section-h">Why Kairos passed</h2>
+    <hr class="rule">
+    <p class="section-note muted">Counts of reasons across all paper decisions. One decision can carry several reasons.</p>
+    <div id="bars" class="bars"></div>
+
+    <h2 class="section-h">Recent decisions</h2>
+    <hr class="rule">
+    <div class="filters" role="group" aria-label="Filter decisions">
+      <button class="filter" type="button" data-filter="all" aria-pressed="true">All</button>
+      <button class="filter" type="button" data-filter="ENTER" aria-pressed="false">Enter</button>
+      <button class="filter" type="button" data-filter="PASS" aria-pressed="false">Pass</button>
+      <button class="filter" type="button" data-filter="Up" aria-pressed="false">Up</button>
+      <button class="filter" type="button" data-filter="Down" aria-pressed="false">Down</button>
+    </div>
+    <div class="table-wrap">
+      <table class="decisions">
+        <thead>
+          <tr><th scope="col">Time (WAT)</th><th scope="col">Action</th><th scope="col">Side</th><th scope="col" class="num">Model</th><th scope="col" class="num">Ask + fee</th><th scope="col" class="num">Net edge</th><th scope="col">Reasons</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="empty" id="rows-empty" hidden>No decisions match this filter.</p>
+  </section>
+
+  <section role="tabpanel" id="panel-rec" aria-labelledby="tab-rec" tabindex="0" hidden>
+    <h2 class="section-h">Recording progress</h2>
+    <hr class="rule">
+    <dl class="rows" id="rec-rows"></dl>
+
+    <h2 class="section-h">Replay</h2>
+    <hr class="rule">
+    <dl class="rows" id="replay-rows"></dl>
+
+    <h2 class="section-h">Calibration</h2>
+    <hr class="rule">
+    <dl class="rows" id="cal-rows"></dl>
+  </section>
+
+  <section role="tabpanel" id="panel-risk" aria-labelledby="tab-risk" tabindex="0" hidden>
+    <h2 class="section-h">Hard-coded risk limits</h2>
+    <hr class="rule">
+    <p class="section-note muted">These ceilings live in code. Settings can only tighten them, never loosen them.</p>
+    <dl class="rows" id="risk-rows"></dl>
+
+    <h2 class="section-h">Current state</h2>
+    <hr class="rule">
+    <dl class="rows" id="state-rows"></dl>
+  </section>
+</main>
+
+<footer class="wrap footer">
+  <p>Kairos paper monitor. Read-only view of simulated trading. Live trading is disabled.</p>
+</footer>
+
+<script src="/app.js" defer></script>
+</body>
+</html>

@@ -89,12 +89,41 @@
   </section>
 
   <section class="feed" id="panel-feed" aria-label="Decision feed">
-    <h2 class="section-h">BTC price, Coinbase spot</h2>
+    <h2 class="section-h" id="btc-h">BTC price</h2>
     <hr class="rule">
-    <figure class="chart">
-      <svg id="spark" viewBox="0 0 600 180" role="img" aria-label="BTC price over the last recorded ticks" preserveAspectRatio="none"></svg>
-      <figcaption class="chart-cap"><span id="spark-range"></span><span id="spark-time" class="muted"></span></figcaption>
-    </figure>
+    <section class="kc" aria-labelledby="btc-h">
+      <div class="kc-head">
+        <div class="kc-prices">
+          <div class="kc-price">
+            <p class="kc-label">Price target</p>
+            <p class="kc-value" id="kc-target">—</p>
+          </div>
+          <div class="kc-price">
+            <p class="kc-label">Current price</p>
+            <p class="kc-value" id="kc-current">—</p>
+          </div>
+        </div>
+        <p class="kc-timer" id="kc-timer" aria-label="Time left in this 15-minute round"><span id="kc-countdown">--:--</span><svg class="kc-hourglass" viewBox="0 0 16 20" aria-hidden="true" focusable="false"><path d="M2 1h12M2 19h12M3.5 1v3.2c0 2.2 4.5 3.6 4.5 5.8s-4.5 3.6-4.5 5.8V19M12.5 1v3.2c0 2.2-4.5 3.6-4.5 5.8s4.5 3.6 4.5 5.8V19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></p>
+      </div>
+      <div class="kc-sub">
+        <p class="kc-chance"><span class="kc-chance-num" id="kc-chance">—</span><span class="kc-chance-word">CHANCE UP</span></p>
+        <div class="kc-modes" role="group" aria-label="Chart style">
+          <button type="button" class="kc-mode" data-mode="candle" aria-pressed="true" aria-label="Candles"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2v3M6 15v3M14 4v3M14 13v3" stroke="currentColor" stroke-width="1.6"/><rect x="4" y="5" width="4" height="10" fill="currentColor"/><rect x="12" y="7" width="4" height="6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+          <button type="button" class="kc-mode" data-mode="line" aria-pressed="false" aria-label="Line"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 14l5-6 4 3 7-8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
+        </div>
+      </div>
+      <div class="kc-plot" id="kc-plot">
+        <svg id="kc-svg" role="img" aria-label="BTC candlestick chart"></svg>
+        <div class="kc-tip" id="kc-tip" hidden></div>
+        <p class="kc-empty" id="kc-empty" hidden>Candle data unavailable right now.</p>
+      </div>
+      <div class="kc-tfs" role="group" aria-label="Candle timeframe">
+        <button type="button" class="kc-tf" data-tf="1m" aria-pressed="true">1m</button>
+        <button type="button" class="kc-tf" data-tf="15m" aria-pressed="false">15m</button>
+        <button type="button" class="kc-tf" data-tf="1h" aria-pressed="false">1h</button>
+      </div>
+      <p class="kc-foot" id="kc-foot"></p>
+    </section>
 
     <h2 class="section-h">Why Kairos passed</h2>
     <hr class="rule">
@@ -157,5 +186,6 @@
 </footer>
 
 <script src="/app.js" defer></script>
+<script src="/candles.js" defer></script>
 </body>
 </html>

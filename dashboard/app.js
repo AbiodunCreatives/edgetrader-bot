@@ -129,6 +129,7 @@
   }
 
   function renderSpark(d) {
+    if (!$("spark")) return;
     var s = (d.paper && d.paper.price_series) || [];
     var svg = $("spark");
     var W = 600, H = 180, padT = 12, padB = 12;

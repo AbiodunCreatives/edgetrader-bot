@@ -279,3 +279,110 @@ def filled_shares_of(order: Mapping[str, Any]) -> Decimal:
             if shares > 0:
                 return shares
     return Decimal(0)
+
+
+# --- One-time email/password sign-in that mints an API key ------------------
+
+LOGIN_PATH = "/v1/user/login"
+CREATE_API_KEY_PATH = "/v1/user/me/api-keys"
+
+SOCIAL_LOGIN_HINT = (
+    "Check your email and password. If you signed up on Bayse with Google or Apple, "
+    'set a password first using "Forgot Password" in the Bayse app, then try again.'
+)
+
+
+def _unwrap_payload(data: Any) -> Mapping[str, Any]:
+    if isinstance(data, Mapping) and isinstance(data.get("data"), Mapping):
+        return data["data"]  # type: ignore[no-any-return]
+    if isinstance(data, Mapping):
+        return data
+    return {}
+
+
+def provision_api_keys_via_login(
+    email: str,
+    password: str,
+    *,
+    key_name: str | None = None,
+    base_url: str = BASE_URL,
+    transport: httpx.BaseTransport | None = None,
+    timeout_s: float = 15.0,
+) -> BayseCredentials:
+    """Log in once with email/password and mint a fresh Bayse API key pair.
+
+    The password and session token are used only for these two requests and are
+    never stored or logged. Errors never include the email, password or token.
+    """
+    base = base_url.rstrip("/")
+    json_headers = {"Content-Type": "application/json"}
+    with httpx.Client(timeout=timeout_s, transport=transport) as client:
+        try:
+            login = client.post(
+                base + LOGIN_PATH,
+                headers=json_headers,
+                content=encode_body({"email": email, "password": password}),
+            )
+        except httpx.HTTPError as exc:
+            raise BayseTradingError(
+                f"Could not reach Bayse to sign in ({type(exc).__name__}). Please try again."
+            ) from None
+        if login.status_code == 429:
+            raise BayseTradingError(
+                "Bayse allows 1 sign-in per 2 minutes for each email. "
+                "Please wait 2 minutes and try again."
+            )
+        if login.status_code in (400, 401, 403, 404, 422):
+            raise BayseTradingError("Bayse sign-in failed. " + SOCIAL_LOGIN_HINT)
+        if login.status_code >= 400:
+            raise BayseTradingError(
+                f"Bayse sign-in is unavailable right now (HTTP {login.status_code}). "
+                "Please try again later."
+            )
+        try:
+            payload = _unwrap_payload(login.json())
+        except ValueError:
+            raise BayseTradingError("Bayse sign-in returned an unexpected response.") from None
+        token = str(payload.get("token") or "")
+        device_id = str(payload.get("deviceId") or "")
+        if not token or not device_id:
+            raise BayseTradingError("Bayse sign-in did not return a session. " + SOCIAL_LOGIN_HINT)
+
+        name = key_name or time.strftime("Kairos Bot %Y%m%d-%H%M%S", time.gmtime())
+        try:
+            created = client.post(
+                base + CREATE_API_KEY_PATH,
+                headers={
+                    **json_headers,
+                    "x-auth-token": token,
+                    "x-device-id": device_id,
+                },
+                content=encode_body({"name": name}),
+            )
+        except httpx.HTTPError as exc:
+            raise BayseTradingError(
+                f"Could not reach Bayse to create your API key ({type(exc).__name__}). "
+                "Please try again."
+            ) from None
+        token = ""
+        if created.status_code == 429:
+            raise BayseTradingError(
+                "Bayse is limiting requests right now. Please wait 2 minutes and try again."
+            )
+        if created.status_code >= 400:
+            raise BayseTradingError(
+                f"Bayse could not create an API key for your account "
+                f"(HTTP {created.status_code}). You can use 'Paste API Keys' instead."
+            )
+        try:
+            key = _unwrap_payload(created.json())
+        except ValueError:
+            raise BayseTradingError("Bayse returned an unexpected API key response.") from None
+        public_key = str(key.get("publicKey") or "")
+        secret_key = str(key.get("secretKey") or "")
+        if not public_key or not secret_key:
+            raise BayseTradingError(
+                "Bayse did not return a complete API key pair. "
+                "You can use 'Paste API Keys' instead."
+            )
+        return BayseCredentials(public_key, secret_key)

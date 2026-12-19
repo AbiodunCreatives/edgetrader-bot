@@ -201,7 +201,7 @@ def test_new_user_start_connect_delete_verify_and_disconnect(tmp_path: Path) -> 
     assert "Connect your Bayse account first" in r_no.text
 
     # Connect flow with invalid keys -> rejected, messages deleted, NOT saved
-    bot.handle_callback(USER_B, "connect")
+    bot.handle_callback(USER_B, "connect:keys")
     bot.handle_message(
         USER_B,
         "pk_live_alicepub1",
@@ -221,7 +221,7 @@ def test_new_user_start_connect_delete_verify_and_disconnect(tmp_path: Path) -> 
     assert u_after_bad is not None and not u_after_bad.is_connected
 
     # Connect flow with valid keys -> encrypted at rest, memory cleared, live balance shown
-    bot.handle_message(USER_B, "/connect")
+    bot.handle_callback(USER_B, "connect:keys")
     bot.handle_message(
         USER_B,
         "pk_live_alicepub2",

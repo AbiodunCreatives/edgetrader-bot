@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import html
+import json
 import logging
 import os
 import re
@@ -62,16 +63,28 @@ class TelegramConfig:
     def from_env(cls, env: Mapping[str, str] | None = None) -> TelegramConfig:
         env = os.environ if env is None else env
         token = (env.get("TELEGRAM_BOT_TOKEN") or "").strip() or None
-        ids: set[int] = set()
-        for part in (env.get("TELEGRAM_ALLOWED_CHAT_IDS") or "").replace(";", ",").split(","):
-            part = part.strip()
-            if not part:
-                continue
-            try:
-                ids.add(int(part))
-            except ValueError:
-                log.warning("ignoring a non-numeric entry in TELEGRAM_ALLOWED_CHAT_IDS")
+        ids: list[int] = []
+        raw_sources = [
+            env.get("TELEGRAM_CHAT_ID") or "",
+            env.get("TELEGRAM_ALLOWED_CHAT_IDS") or "",
+        ]
+        for raw in raw_sources:
+            for part in raw.replace(";", ",").split(","):
+                part = part.strip()
+                if not part:
+                    continue
+                try:
+                    val = int(part)
+                except ValueError:
+                    log.warning("ignoring a non-numeric entry in TELEGRAM_ALLOWED_CHAT_IDS")
+                    continue
+                if val not in ids:
+                    ids.append(val)
         return cls(token=token, allowed_chat_ids=frozenset(ids))
+
+    @property
+    def admin_chat_id(self) -> int | None:
+        return min(self.allowed_chat_ids) if self.allowed_chat_ids else None
 
     def is_allowed(self, chat_id: object) -> bool:
         if not self.allowed_chat_ids:
@@ -115,25 +128,49 @@ class TelegramClient:
             raise RuntimeError(redact(f"Telegram {method} error: {desc}", self._token))
         return data.get("result")
 
-    def get_updates(self, offset: int | None, timeout: int = 25) -> list[dict[str, Any]]:
-        payload: dict[str, Any] = {"timeout": timeout, "allowed_updates": ["message"]}
+    def get_updates(
+        self,
+        offset: int | None,
+        timeout: int = 25,
+        allowed_updates: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        payload: dict[str, Any] = {
+            "timeout": timeout,
+            "allowed_updates": allowed_updates or ["message"],
+        }
         if offset is not None:
             payload["offset"] = offset
         result = self._call("getUpdates", payload, timeout=timeout + 10)
         return list(result or [])
 
-    def send_message(self, chat_id: int, text: str, html: bool = True) -> None:
+    def send_message(
+        self,
+        chat_id: int,
+        text: str,
+        html: bool = True,
+        reply_markup: dict[str, Any] | None = None,
+    ) -> None:
         payload: dict[str, Any] = {"chat_id": chat_id, "text": text}
         if html:
             payload["parse_mode"] = "HTML"
+        if reply_markup is not None:
+            payload["reply_markup"] = reply_markup
         self._call("sendMessage", payload, timeout=20.0)
 
-    def send_photo(self, chat_id: int, png: bytes, caption: str = "") -> None:
+    def send_photo(
+        self,
+        chat_id: int,
+        png: bytes,
+        caption: str = "",
+        reply_markup: dict[str, Any] | None = None,
+    ) -> None:
         """Upload a PNG receipt via multipart sendPhoto."""
         url = f"https://api.telegram.org/bot{self._token}/sendPhoto"
-        data = {"chat_id": str(chat_id)}
+        data: dict[str, str] = {"chat_id": str(chat_id)}
         if caption:
             data["caption"] = caption[:1000]
+        if reply_markup is not None:
+            data["reply_markup"] = json.dumps(reply_markup, separators=(",", ":"))
         try:
             post: Any = self._transport.post  # multipart upload, outside the JSON protocol
             response = post(
@@ -147,6 +184,27 @@ class TelegramClient:
         if not isinstance(payload, dict) or not payload.get("ok"):
             desc = payload.get("description") if isinstance(payload, dict) else "bad response"
             raise RuntimeError(redact(f"Telegram sendPhoto error: {desc}", self._token))
+
+    def delete_message(self, chat_id: int, message_id: int) -> bool:
+        """Best-effort deleteMessage (e.g. scrubbing pasted API keys from chat)."""
+        try:
+            self._call(
+                "deleteMessage", {"chat_id": chat_id, "message_id": message_id}, timeout=10.0
+            )
+            return True
+        except Exception:
+            return False
+
+    def answer_callback_query(self, callback_query_id: str, text: str = "") -> bool:
+        """Acknowledge an inline keyboard button tap."""
+        payload: dict[str, Any] = {"callback_query_id": callback_query_id}
+        if text:
+            payload["text"] = text[:200]
+        try:
+            self._call("answerCallbackQuery", payload, timeout=10.0)
+            return True
+        except Exception:
+            return False
 
 
 ReportFn = Callable[[Path], str]

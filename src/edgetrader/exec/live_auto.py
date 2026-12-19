@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import ROUND_FLOOR, Decimal
 from pathlib import Path
 from typing import Any
@@ -25,6 +25,9 @@ HARD_DAILY_MAX_TRADES = 20
 HARD_MAX_TRADES_PER_WINDOW = 1
 HARD_MAX_OPEN_POSITIONS = 1
 MIN_ORDER_NGN = Decimal("100")  # Bayse NGN minimum order
+MIN_USER_STAKE_NGN = MIN_ORDER_NGN
+MAX_USER_STAKE_NGN = Decimal("50000")  # hard per-user stake cap
+DAILY_LOSS_CAP_MULTIPLIER = Decimal("5")  # per-user daily loss cap = 5x stake
 
 MIN_LEFT_S, MAX_LEFT_S = 120.0, 780.0
 MAX_GAP_BPS = Decimal("20")
@@ -141,7 +144,28 @@ CREATE TABLE IF NOT EXISTS trades (
     pnl_ngn TEXT,
     settled INTEGER NOT NULL DEFAULT 0,
     created_utc TEXT NOT NULL,
-    updated_utc TEXT NOT NULL
+    updated_utc TEXT NOT NULL,
+    chat_id INTEGER
+);
+CREATE TABLE IF NOT EXISTS users (
+    chat_id INTEGER PRIMARY KEY,
+    username TEXT,
+    first_name TEXT,
+    encrypted_public_key TEXT,
+    encrypted_secret_key TEXT,
+    use_env_keys INTEGER NOT NULL DEFAULT 0,
+    stake_ngn REAL NOT NULL DEFAULT 200.0,
+    enabled INTEGER NOT NULL DEFAULT 0,
+    consecutive_losses INTEGER NOT NULL DEFAULT 0,
+    daily_loss_ngn REAL NOT NULL DEFAULT 0.0,
+    daily_loss_date TEXT,
+    block_number INTEGER NOT NULL DEFAULT 1,
+    block_trades INTEGER NOT NULL DEFAULT 0,
+    block_pnl_ngn REAL NOT NULL DEFAULT 0.0,
+    block_wins INTEGER NOT NULL DEFAULT 0,
+    block_losses INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
 );
 """
 
@@ -149,13 +173,75 @@ CREATE TABLE IF NOT EXISTS trades (
 class LiveStore:
     """Dedicated SQLite state for the live auto-trader (never the paper/recorder DBs)."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, admin_chat_id: int | None = None) -> None:
         self.path = path
+        self.admin_chat_id = admin_chat_id
         path.parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(str(path), timeout=5)
         self.conn.row_factory = sqlite3.Row
         self.conn.executescript(_SCHEMA)
+        self._migrate_schema()
+        if admin_chat_id is not None:
+            self.bootstrap_admin(admin_chat_id)
         self.conn.commit()
+
+    def _migrate_schema(self) -> None:
+        trade_cols = {
+            str(r["name"]) for r in self.conn.execute("PRAGMA table_info(trades)").fetchall()
+        }
+        if "chat_id" not in trade_cols:
+            self.conn.execute("ALTER TABLE trades ADD COLUMN chat_id INTEGER")
+        user_cols = {
+            str(r["name"]) for r in self.conn.execute("PRAGMA table_info(users)").fetchall()
+        }
+        if "block_wins" not in user_cols:
+            self.conn.execute("ALTER TABLE users ADD COLUMN block_wins INTEGER NOT NULL DEFAULT 0")
+        if "block_losses" not in user_cols:
+            self.conn.execute(
+                "ALTER TABLE users ADD COLUMN block_losses INTEGER NOT NULL DEFAULT 0"
+            )
+        self.conn.commit()
+
+    @staticmethod
+    def _now_iso() -> str:
+        return datetime.now(UTC).isoformat(timespec="milliseconds")
+
+    def bootstrap_admin(self, admin_chat_id: int) -> UserRecord:
+        """Backfill legacy trades and ensure the admin user row exists with env keys."""
+        self.admin_chat_id = admin_chat_id
+        self.conn.execute("UPDATE trades SET chat_id = ? WHERE chat_id IS NULL", (admin_chat_id,))
+        existing = self.get_user(admin_chat_id)
+        if existing is not None:
+            self.conn.commit()
+            return existing
+        b = self.block_state()
+        wins, losses = self._block_record()
+        now = self._now_iso()
+        self.conn.execute(
+            """
+            INSERT INTO users (
+                chat_id, use_env_keys, stake_ngn, enabled, consecutive_losses,
+                block_number, block_trades, block_pnl_ngn, block_wins, block_losses,
+                created_at, updated_at
+            ) VALUES (?, 1, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                admin_chat_id,
+                float(b.block_stake_ngn),
+                b.consecutive_losses,
+                b.block_number,
+                b.block_trades_settled,
+                float(b.block_pnl_ngn),
+                wins,
+                losses,
+                now,
+                now,
+            ),
+        )
+        self.conn.commit()
+        user = self.get_user(admin_chat_id)
+        assert user is not None
+        return user
 
     def close(self) -> None:
         self.conn.close()
@@ -200,46 +286,319 @@ class LiveStore:
         self.conn.execute(f"UPDATE trades SET {sets} WHERE id = ?", [*fields.values(), trade_id])
         self.conn.commit()
 
-    def day_spend(self, day_utc: str) -> Decimal:
-        rows = self.conn.execute(
-            "SELECT stake_ngn, status FROM trades WHERE day_utc = ?", (day_utc,)
-        ).fetchall()
+    def day_spend(self, day_utc: str, chat_id: int | None = None) -> Decimal:
+        if chat_id is None:
+            rows = self.conn.execute(
+                "SELECT stake_ngn, status FROM trades WHERE day_utc = ?", (day_utc,)
+            ).fetchall()
+        else:
+            rows = self.conn.execute(
+                "SELECT stake_ngn, status FROM trades WHERE day_utc = ? AND chat_id = ?",
+                (day_utc, chat_id),
+            ).fetchall()
         return sum(
             (Decimal(r[0]) for r in rows if r[1] not in ("rejected", "failed", "dry_run")),
             Decimal(0),
         )
 
-    def day_trades(self, day_utc: str) -> int:
-        row = self.conn.execute(
-            "SELECT COUNT(*) FROM trades WHERE day_utc = ? "
-            "AND status NOT IN ('rejected', 'failed', 'dry_run')",
-            (day_utc,),
-        ).fetchone()
+    def day_trades(self, day_utc: str, chat_id: int | None = None) -> int:
+        if chat_id is None:
+            row = self.conn.execute(
+                "SELECT COUNT(*) FROM trades WHERE day_utc = ? "
+                "AND status NOT IN ('rejected', 'failed', 'dry_run')",
+                (day_utc,),
+            ).fetchone()
+        else:
+            row = self.conn.execute(
+                "SELECT COUNT(*) FROM trades WHERE day_utc = ? AND chat_id = ? "
+                "AND status NOT IN ('rejected', 'failed', 'dry_run')",
+                (day_utc, chat_id),
+            ).fetchone()
         return int(row[0])
 
-    def window_traded(self, market_id: str) -> bool:
-        row = self.conn.execute(
-            "SELECT COUNT(*) FROM trades WHERE market_id = ? "
-            "AND status NOT IN ('rejected', 'failed', 'dry_run')",
-            (market_id,),
-        ).fetchone()
+    def window_traded(self, market_id: str, chat_id: int | None = None) -> bool:
+        if chat_id is None:
+            row = self.conn.execute(
+                "SELECT COUNT(*) FROM trades WHERE market_id = ? "
+                "AND status NOT IN ('rejected', 'failed', 'dry_run')",
+                (market_id,),
+            ).fetchone()
+        else:
+            row = self.conn.execute(
+                "SELECT COUNT(*) FROM trades WHERE market_id = ? AND chat_id = ? "
+                "AND status NOT IN ('rejected', 'failed', 'dry_run')",
+                (market_id, chat_id),
+            ).fetchone()
         return int(row[0]) > 0
 
-    def open_trades(self) -> list[sqlite3.Row]:
+    def open_trades(self, chat_id: int | None = None) -> list[sqlite3.Row]:
+        if chat_id is None:
+            return list(
+                self.conn.execute(
+                    "SELECT * FROM trades WHERE settled = 0 "
+                    "AND status NOT IN ('rejected', 'failed', 'dry_run')"
+                )
+            )
         return list(
             self.conn.execute(
-                "SELECT * FROM trades WHERE settled = 0 "
-                "AND status NOT IN ('rejected', 'failed', 'dry_run')"
+                "SELECT * FROM trades WHERE settled = 0 AND chat_id = ? "
+                "AND status NOT IN ('rejected', 'failed', 'dry_run')",
+                (chat_id,),
             )
         )
 
-    def unsettled_trades(self) -> list[sqlite3.Row]:
+    def unsettled_trades(self, chat_id: int | None = None) -> list[sqlite3.Row]:
         """Every unsettled live trade, including ones whose order_id was never saved."""
+        if chat_id is None:
+            return list(
+                self.conn.execute(
+                    "SELECT * FROM trades WHERE settled = 0 AND status != 'dry_run' ORDER BY id"
+                )
+            )
         return list(
             self.conn.execute(
-                "SELECT * FROM trades WHERE settled = 0 AND status != 'dry_run' ORDER BY id"
+                "SELECT * FROM trades WHERE settled = 0 AND chat_id = ? "
+                "AND status != 'dry_run' ORDER BY id",
+                (chat_id,),
             )
         )
+
+    # --- multi-user accounts -------------------------------------------------
+
+    @staticmethod
+    def _row_to_user(r: sqlite3.Row) -> UserRecord:
+        return UserRecord(
+            chat_id=int(r["chat_id"]),
+            username=str(r["username"]) if r["username"] is not None else None,
+            first_name=str(r["first_name"]) if r["first_name"] is not None else None,
+            encrypted_public_key=(
+                str(r["encrypted_public_key"]) if r["encrypted_public_key"] is not None else None
+            ),
+            encrypted_secret_key=(
+                str(r["encrypted_secret_key"]) if r["encrypted_secret_key"] is not None else None
+            ),
+            use_env_keys=bool(r["use_env_keys"]),
+            stake_ngn=Decimal(str(r["stake_ngn"])).normalize(),
+            enabled=bool(r["enabled"]),
+            consecutive_losses=int(r["consecutive_losses"]),
+            daily_loss_ngn=Decimal(str(r["daily_loss_ngn"])),
+            daily_loss_date=(
+                str(r["daily_loss_date"]) if r["daily_loss_date"] is not None else None
+            ),
+            block_number=int(r["block_number"]),
+            block_trades=int(r["block_trades"]),
+            block_pnl_ngn=Decimal(str(r["block_pnl_ngn"])),
+            block_wins=int(r["block_wins"]),
+            block_losses=int(r["block_losses"]),
+            created_at=str(r["created_at"]),
+            updated_at=str(r["updated_at"]),
+        )
+
+    def get_user(self, chat_id: int) -> UserRecord | None:
+        row = self.conn.execute("SELECT * FROM users WHERE chat_id = ?", (chat_id,)).fetchone()
+        return self._row_to_user(row) if row is not None else None
+
+    def upsert_user(
+        self,
+        chat_id: int,
+        *,
+        username: str | None = None,
+        first_name: str | None = None,
+    ) -> UserRecord:
+        now = self._now_iso()
+        existing = self.get_user(chat_id)
+        if existing is None:
+            self.conn.execute(
+                """
+                INSERT INTO users (chat_id, username, first_name, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (chat_id, username, first_name, now, now),
+            )
+        elif (username is not None and username != existing.username) or (
+            first_name is not None and first_name != existing.first_name
+        ):
+            self.conn.execute(
+                "UPDATE users SET username = COALESCE(?, username), "
+                "first_name = COALESCE(?, first_name), updated_at = ? WHERE chat_id = ?",
+                (username, first_name, now, chat_id),
+            )
+        self.conn.commit()
+        user = self.get_user(chat_id)
+        assert user is not None
+        return user
+
+    def list_active_users(self) -> list[UserRecord]:
+        rows = self.conn.execute(
+            """
+            SELECT * FROM users
+            WHERE enabled = 1
+              AND (use_env_keys = 1 OR (encrypted_public_key IS NOT NULL
+                                        AND encrypted_secret_key IS NOT NULL))
+            ORDER BY chat_id
+            """
+        ).fetchall()
+        return [self._row_to_user(r) for r in rows]
+
+    def set_user_keys(self, chat_id: int, enc_public: str, enc_secret: str) -> UserRecord:
+        self.upsert_user(chat_id)
+        now = self._now_iso()
+        self.conn.execute(
+            "UPDATE users SET encrypted_public_key = ?, encrypted_secret_key = ?, "
+            "use_env_keys = 0, updated_at = ? WHERE chat_id = ?",
+            (enc_public, enc_secret, now, chat_id),
+        )
+        self.conn.commit()
+        user = self.get_user(chat_id)
+        assert user is not None
+        return user
+
+    def clear_user_keys(self, chat_id: int) -> UserRecord:
+        self.upsert_user(chat_id)
+        now = self._now_iso()
+        self.conn.execute(
+            "UPDATE users SET encrypted_public_key = NULL, encrypted_secret_key = NULL, "
+            "use_env_keys = 0, enabled = 0, updated_at = ? WHERE chat_id = ?",
+            (now, chat_id),
+        )
+        self.conn.commit()
+        user = self.get_user(chat_id)
+        assert user is not None
+        return user
+
+    def set_user_stake(self, chat_id: int, stake: Decimal) -> UserRecord:
+        if stake < MIN_USER_STAKE_NGN or stake > MAX_USER_STAKE_NGN:
+            raise ValueError(f"stake must be between {MIN_USER_STAKE_NGN} and {MAX_USER_STAKE_NGN}")
+        self.upsert_user(chat_id)
+        now = self._now_iso()
+        self.conn.execute(
+            "UPDATE users SET stake_ngn = ?, updated_at = ? WHERE chat_id = ?",
+            (float(stake), now, chat_id),
+        )
+        self.conn.commit()
+        user = self.get_user(chat_id)
+        assert user is not None
+        return user
+
+    def set_user_enabled(self, chat_id: int, enabled: bool) -> UserRecord:
+        self.upsert_user(chat_id)
+        now = self._now_iso()
+        if enabled:
+            # Resuming after a loss-streak auto-pause resets the streak counter cleanly.
+            self.conn.execute(
+                "UPDATE users SET enabled = 1, "
+                "consecutive_losses = CASE WHEN consecutive_losses >= ? THEN 0 "
+                "ELSE consecutive_losses END, updated_at = ? WHERE chat_id = ?",
+                (LOSS_STREAK_STOP, now, chat_id),
+            )
+        else:
+            self.conn.execute(
+                "UPDATE users SET enabled = 0, updated_at = ? WHERE chat_id = ?",
+                (now, chat_id),
+            )
+        self.conn.commit()
+        user = self.get_user(chat_id)
+        assert user is not None
+        return user
+
+    def user_stats(self, chat_id: int) -> tuple[int, int, Decimal, int]:
+        """Return (wins, losses, total_pnl_ngn, settled_filled_count) for a user."""
+        rows = self.conn.execute(
+            "SELECT pnl_ngn, filled_ngn FROM trades WHERE chat_id = ? "
+            "AND settled = 1 AND status NOT IN ('rejected', 'failed', 'dry_run')",
+            (chat_id,),
+        ).fetchall()
+        wins = losses = count = 0
+        total_pnl = Decimal(0)
+        for r in rows:
+            filled = Decimal(str(r["filled_ngn"] or "0"))
+            if filled <= 0:
+                continue
+            pnl = Decimal(str(r["pnl_ngn"] or "0"))
+            count += 1
+            total_pnl += pnl
+            if pnl > 0:
+                wins += 1
+            elif pnl < 0:
+                losses += 1
+        return wins, losses, total_pnl, count
+
+    def record_user_settlement(
+        self, chat_id: int, pnl: Decimal, day_utc: str
+    ) -> tuple[bool, list[BlockEvent]]:
+        """Update per-user streak/daily-loss/block stats; returns (auto_paused, block_events)."""
+        user = self.get_user(chat_id)
+        if user is None:
+            return False, []
+        streak = user.consecutive_losses
+        wins = user.block_wins
+        losses = user.block_losses
+        if pnl > 0:
+            wins += 1
+            streak = 0
+        elif pnl < 0:
+            losses += 1
+            streak += 1
+        daily_loss = user.daily_loss_for(day_utc)
+        if pnl < 0:
+            daily_loss += abs(pnl)
+        auto_paused = False
+        enabled = user.enabled
+        if streak >= LOSS_STREAK_STOP:
+            enabled = False
+            auto_paused = True
+
+        block_events: list[BlockEvent] = []
+        block_number = user.block_number
+        block_trades = user.block_trades + 1
+        block_pnl = user.block_pnl_ngn + pnl
+
+        if self.admin_chat_id is not None and chat_id == self.admin_chat_id:
+            block_events = self.record_block_settlement(pnl)
+            b = self.block_state()
+            bw, bl = self._block_record()
+            block_number = b.block_number
+            block_trades = b.block_trades_settled
+            block_pnl = b.block_pnl_ngn
+            wins, losses = bw, bl
+        elif block_trades >= BLOCK_SIZE:
+            block_number += 1
+            block_trades = 0
+            block_pnl = Decimal(0)
+            wins = losses = 0
+
+        now = self._now_iso()
+        self.conn.execute(
+            """
+            UPDATE users SET
+                enabled = ?,
+                consecutive_losses = ?,
+                daily_loss_ngn = ?,
+                daily_loss_date = ?,
+                block_number = ?,
+                block_trades = ?,
+                block_pnl_ngn = ?,
+                block_wins = ?,
+                block_losses = ?,
+                updated_at = ?
+            WHERE chat_id = ?
+            """,
+            (
+                1 if enabled else 0,
+                streak,
+                float(daily_loss),
+                day_utc,
+                block_number,
+                block_trades,
+                float(block_pnl),
+                wins,
+                losses,
+                now,
+                chat_id,
+            ),
+        )
+        self.conn.commit()
+        return auto_paused, block_events
 
     def known_order_ids(self) -> set[str]:
         rows = self.conn.execute(
@@ -397,3 +756,68 @@ class BlockEvent:
 def clamp_stake(stake: Decimal) -> Decimal:
     """Per-trade stake is never above the NGN 500 step-up ceiling."""
     return max(MIN_ORDER_NGN, min(stake, MAX_STEP_UP_STAKE_NGN))
+
+
+@dataclass(frozen=True)
+class UserRecord:
+    chat_id: int
+    username: str | None
+    first_name: str | None
+    encrypted_public_key: str | None
+    encrypted_secret_key: str | None
+    use_env_keys: bool
+    stake_ngn: Decimal
+    enabled: bool
+    consecutive_losses: int
+    daily_loss_ngn: Decimal
+    daily_loss_date: str | None
+    block_number: int
+    block_trades: int
+    block_pnl_ngn: Decimal
+    block_wins: int
+    block_losses: int
+    created_at: str
+    updated_at: str
+
+    @property
+    def is_connected(self) -> bool:
+        return self.use_env_keys or bool(self.encrypted_public_key and self.encrypted_secret_key)
+
+    def daily_loss_for(self, day_utc: str) -> Decimal:
+        return self.daily_loss_ngn if self.daily_loss_date == day_utc else Decimal(0)
+
+    @property
+    def daily_loss_cap_ngn(self) -> Decimal:
+        return self.stake_ngn * DAILY_LOSS_CAP_MULTIPLIER
+
+
+def user_risk_block_reasons(
+    store: LiveStore,
+    *,
+    user: UserRecord,
+    live_allowed: bool,
+    market_id: str,
+    day_utc: str,
+) -> list[str]:
+    reasons: list[str] = []
+    if not live_allowed:
+        reasons.append("LIVE_GATE_CLOSED")
+    if store.kill_tripped():
+        reasons.append("KILL_SWITCH")
+    if not user.enabled:
+        reasons.append("USER_PAUSED")
+    if not user.is_connected:
+        reasons.append("KEYS_NOT_CONNECTED")
+    if user.stake_ngn < MIN_USER_STAKE_NGN or user.stake_ngn > MAX_USER_STAKE_NGN:
+        reasons.append("STAKE_OUT_OF_BOUNDS")
+    if user.consecutive_losses >= LOSS_STREAK_STOP:
+        reasons.append("LOSS_STREAK_STOP")
+    if user.daily_loss_for(day_utc) >= user.daily_loss_cap_ngn:
+        reasons.append("DAILY_LOSS_CAP")
+    if store.window_traded(market_id, chat_id=user.chat_id):
+        reasons.append("WINDOW_ALREADY_TRADED")
+    if len(store.open_trades(chat_id=user.chat_id)) >= HARD_MAX_OPEN_POSITIONS:
+        reasons.append("OPEN_POSITION_EXISTS")
+    if store.day_trades(day_utc, chat_id=user.chat_id) >= HARD_DAILY_MAX_TRADES:
+        reasons.append("DAILY_TRADE_COUNT_CAP")
+    return reasons

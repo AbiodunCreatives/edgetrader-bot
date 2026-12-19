@@ -17,6 +17,7 @@ dependencies = [
   "numpy>=1.26,<2.3",
   "pandas>=2.2,<3",
   "pillow>=10,<13",
+  "cryptography>=42,<47",
 ]
 
 [project.optional-dependencies]

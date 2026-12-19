@@ -645,9 +645,9 @@ def _run_live_auto(args: argparse.Namespace) -> int:
     print(f"live-auto: {mode}; gate: {', '.join(trader.gate_reasons) or 'open'}")
     tg = None
     if not args.no_telegram:
-        if not tg_config.token or not tg_config.allowed_chat_ids:
+        if not tg_config.token:
             print(
-                "Telegram token/allowlist not set; refusing to start without --no-telegram",
+                "TELEGRAM_BOT_TOKEN not set; refusing to start without --no-telegram",
                 file=sys.stderr,
             )
             return 2

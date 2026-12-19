@@ -21,6 +21,7 @@ from typing import Any
 
 from edgetrader.data.btc_feeds import check_disagreement, default_feeds
 from edgetrader.exec import receipts
+from edgetrader.exec.crypto import KeyCipher, KeyCipherError
 from edgetrader.exec.live_auto import (
     BASE_STAKE_NGN,
     HARD_DAILY_MAX_TRADES,
@@ -29,14 +30,17 @@ from edgetrader.exec.live_auto import (
     BlockEvent,
     Candidate,
     LiveStore,
+    UserRecord,
     capped_limit_price,
     check_live_gate,
     choose_candidate,
     clamp_stake,
     risk_block_reasons,
     stake_ngn,
+    user_risk_block_reasons,
     window_close,
 )
+from edgetrader.exec.multi_user import ClientFactory, MultiUserBot
 from edgetrader.math.fees import bayse_taker_fee
 from edgetrader.model.baseline import (
     PricePoint,
@@ -157,10 +161,20 @@ def settle_card(t: Mapping[str, Any]) -> str:
 class Notice:
     """An outbox item: the existing text card plus an optional PNG receipt renderer."""
 
-    def __init__(self, text: str, image: Callable[[], bytes] | None, caption: str) -> None:
+    def __init__(
+        self,
+        text: str,
+        image: Callable[[], bytes] | None,
+        caption: str,
+        *,
+        chat_id: int | None = None,
+        reply_markup: dict[str, Any] | None = None,
+    ) -> None:
         self.text = text
         self.image = image
         self.caption = caption
+        self.chat_id = chat_id
+        self.reply_markup = reply_markup
 
 
 def _render(fn: Callable[[], bytes]) -> bytes | None:
@@ -178,17 +192,24 @@ def send_receipt(
     image: Callable[[], bytes] | None,
     caption: str,
     token: str | None = None,
+    reply_markup: dict[str, Any] | None = None,
 ) -> None:
     """Send the PNG receipt when possible, otherwise fall back to the text message."""
     png = _render(image) if image is not None else None
     send_photo = getattr(tg, "send_photo", None)
     if png is not None and callable(send_photo):
         try:
-            send_photo(chat_id, png, caption)
+            if reply_markup is not None:
+                send_photo(chat_id, png, caption, reply_markup=reply_markup)
+            else:
+                send_photo(chat_id, png, caption)
             return
         except Exception as exc:
             log.warning("sendPhoto failed, falling back to text: %s", redact(str(exc), token))
-    tg.send_message(chat_id, text)
+    if reply_markup is not None:
+        tg.send_message(chat_id, text, reply_markup=reply_markup)
+    else:
+        tg.send_message(chat_id, text)
 
 
 def _order_notice(row: Mapping[str, Any], dry: bool) -> Notice:
@@ -304,6 +325,10 @@ class LiveAutoTrader:
         min_ask: Decimal = Decimal("0.05"),
         max_ask: Decimal = Decimal("0.35"),
         recorder_db: Path = RECORDER_DB,
+        cipher: KeyCipher | None = None,
+        admin_chat_ids: frozenset[int] = frozenset(),
+        client_factory: ClientFactory | None = None,
+        multi_user: bool = False,
     ) -> None:
         self.store = store
         self.live_allowed = live_allowed
@@ -323,6 +348,29 @@ class LiveAutoTrader:
         self.last_caption = ""
         self.last_skip = ""
         self.dry_windows: set[str] = set()
+        self.multi_user = multi_user
+        self.bot: MultiUserBot | None = (
+            MultiUserBot(
+                store=store,
+                cipher=cipher,
+                admin_chat_ids=admin_chat_ids,
+                env_client=trading,
+                client_factory=client_factory,
+                live_allowed=live_allowed,
+                on_admin_arm=self._sync_admin_arm,
+                on_admin_kill=self.kill,
+                on_admin_unkill=self._admin_unkill,
+            )
+            if multi_user
+            else None
+        )
+
+    def _sync_admin_arm(self, on: bool) -> None:
+        self.armed = on and self.live_allowed and not self.store.kill_tripped()
+
+    def _admin_unkill(self) -> str:
+        self.store.clear_kill()
+        return "🟢 KILL SWITCH CLEAR\nUsers can now resume trading."
 
     @property
     def current_stake(self) -> Decimal:
@@ -701,6 +749,8 @@ class LiveAutoTrader:
             self.last_skip = note
             return None
         day = now.strftime("%Y-%m-%d")
+        if self.multi_user:
+            return self._dispatch_multi_user(market, best, close, now, day)
         blocks = risk_block_reasons(
             self.store,
             armed=self.armed,
@@ -727,6 +777,117 @@ class LiveAutoTrader:
             return None
         assert best.limit_price is not None
         return self._execute(market, best, close, now, day, dry)
+
+    def _dispatch_multi_user(
+        self, market: Any, best: Candidate, close: datetime, now: datetime, day: str
+    ) -> dict[str, Any] | None:
+        assert self.bot is not None and best.limit_price is not None
+        expires = close - timedelta(seconds=ORDER_EXPIRY_BEFORE_CLOSE_S)
+        if (expires - now).total_seconds() < MIN_GTD_EXPIRY_LEAD_S:
+            self.last_skip = "GTD_EXPIRY_TOO_CLOSE"
+            log.info("signal blocked: %s", self.last_skip)
+            return None
+        active_users = self.store.list_active_users()
+        if not active_users:
+            self.last_skip = "NO_ACTIVE_USERS"
+            return None
+        last_row: dict[str, Any] | None = None
+        for user in active_users:
+            try:
+                row = self._execute_for_user(user, market, best, expires, now, day)
+                if row is not None:
+                    last_row = row
+            except Exception as exc:
+                log.warning(
+                    "multi-user dispatch error chat_id=%s: %s",
+                    user.chat_id,
+                    redact_secrets(f"{type(exc).__name__}: {exc}"),
+                )
+        return last_row
+
+    def _execute_for_user(
+        self,
+        user: UserRecord,
+        market: Any,
+        best: Candidate,
+        expires: datetime,
+        now: datetime,
+        day: str,
+    ) -> dict[str, Any] | None:
+        assert self.bot is not None and best.limit_price is not None
+        blocks = user_risk_block_reasons(
+            self.store,
+            user=user,
+            live_allowed=self.live_allowed,
+            market_id=market.market_id,
+            day_utc=day,
+        )
+        if blocks:
+            log.info("user %s signal blocked: %s", user.chat_id, ",".join(blocks))
+            return None
+        try:
+            client = self.bot.client_for_user(user)
+        except KeyCipherError as exc:
+            log.warning("user %s key decrypt failed: %s", user.chat_id, exc)
+            return None
+        if client is None:
+            return None
+        try:
+            avail = client.balances().get("NGN")
+        except BayseTradingError:
+            avail = None
+        if avail is not None and avail < user.stake_ngn:
+            log.info("user %s signal blocked: INSUFFICIENT_NGN_BALANCE", user.chat_id)
+            return None
+        row: dict[str, Any] = {
+            "market_id": market.market_id,
+            "window_start_utc": to_iso(market.window_start),
+            "day_utc": day,
+            "outcome_id": best.outcome_id,
+            "side": best.side,
+            "stake_ngn": str(user.stake_ngn),
+            "limit_price": str(best.limit_price),
+            "model_p": str(best.p_side),
+            "edge": str(best.edge),
+            "order_id": None,
+            "status": "submitting",
+            "created_utc": to_iso(now),
+            "updated_utc": to_iso(now),
+            "chat_id": user.chat_id,
+        }
+        body = build_limit_buy(
+            best.outcome_id,
+            user.stake_ngn,
+            best.limit_price,
+            time_in_force="GTD",
+            expires_at=expires.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        )
+        trade_id = self.store.record_trade(row)
+        try:
+            resp = client.place_limit_buy(market.event_id, market.market_id, body)
+            order = unwrap_order(resp)
+            order_id = extract_order_id(resp)
+            status = str(order.get("status") or "pending")
+            self.store.update_trade(
+                trade_id, order_id=order_id, status=status, updated_utc=to_iso(utc_now())
+            )
+            row.update(order_id=order_id, status=status)
+        except BayseTradingError as exc:
+            self.store.update_trade(trade_id, status="failed", updated_utc=to_iso(utc_now()))
+            row.update(status="failed")
+            self.outbox.append(
+                Notice(
+                    pre(f"⚠️ LIVE ORDER FAILED\n{redact_secrets(str(exc))[:200]}"),
+                    None,
+                    "",
+                    chat_id=user.chat_id,
+                )
+            )
+            return row
+        notice = _order_notice(row, dry=False)
+        notice.chat_id = user.chat_id
+        self.outbox.append(notice)
+        return row
 
     def _execute(
         self, market: Any, best: Candidate, close: datetime, now: datetime, day: str, dry: bool
@@ -805,9 +966,11 @@ class LiveAutoTrader:
             return None
         return market
 
-    def _find_order_on_bayse(self, t: Any) -> dict[str, Any] | None:
+    def _find_order_on_bayse(
+        self, t: Any, *, client: BayseTradingClient | None = None
+    ) -> dict[str, Any] | None:
         """Match an unsettled trade without order_id to a Bayse NGN BUY order."""
-        client = self.read_client
+        client = client or self.read_client
         lister = getattr(client, "list_ngn_orders", None)
         if not callable(lister):
             return None
@@ -855,46 +1018,66 @@ class LiveAutoTrader:
         )
         log.info("trade %s closed unfilled (%s)", t["id"], status)
 
+    def _client_for_trade(self, t: Any) -> BayseTradingClient | None:
+        if not self.multi_user or self.bot is None:
+            return self.read_client
+        cid = dict(t).get("chat_id")
+        if cid is not None:
+            user = self.store.get_user(int(cid))
+            if user is not None:
+                return self.bot.client_for_user(user)
+        return self.read_client
+
     def _refresh_orders(self, now: datetime) -> None:
-        client = self.read_client
-        if client is None:
+        if not self.multi_user and self.read_client is None:
             return
         for t in self.store.unsettled_trades():
-            order_id = t["order_id"]
-            if not order_id:
-                found = self._find_order_on_bayse(t)
-                if found is not None:
-                    order_id = extract_order_id(found)
-                    self.store.update_trade(
-                        int(t["id"]), order_id=order_id, updated_utc=to_iso(now)
-                    )
-                    log.info("trade %s backfilled order id %s", t["id"], order_id)
-                    t = self.store.conn.execute(
-                        "SELECT * FROM trades WHERE id = ?", (int(t["id"]),)
-                    ).fetchone()
-            order: dict[str, Any] | None = None
-            if order_id:
-                try:
-                    order = client.get_order(str(order_id))
-                except BayseTradingError:
-                    order = None
-            if order is not None:
-                status = str(order.get("status") or t["status"])
-                if status != t["status"]:
-                    self.store.update_trade(int(t["id"]), status=status, updated_utc=to_iso(now))
-                if status in CLOSED_UNFILLED and filled_shares_of(order) == 0:
-                    self._close_unfilled(t, status, now)
-                    continue
-            market = self._market_for(t)
-            resolved = market is not None and bool(getattr(market, "resolved_outcome", None))
-            if order is not None:
-                if resolved:
-                    self._settle(t, order, market, now)
-                continue
-            # No order on Bayse for this trade.
-            close = parse_iso(str(t["window_start_utc"])) + timedelta(minutes=15)
-            if (resolved or now >= close) and now >= close + timedelta(seconds=UNMATCHED_GRACE_S):
-                self._close_unfilled(t, "unmatched", now)
+            try:
+                self._refresh_one_trade(t, now)
+            except Exception as exc:
+                log.warning(
+                    "refresh trade %s failed: %s",
+                    t["id"],
+                    redact_secrets(f"{type(exc).__name__}: {exc}"),
+                )
+
+    def _refresh_one_trade(self, t: Any, now: datetime) -> None:
+        client = self._client_for_trade(t)
+        if client is None:
+            return
+        order_id = t["order_id"]
+        if not order_id:
+            found = self._find_order_on_bayse(t, client=client)
+            if found is not None:
+                order_id = extract_order_id(found)
+                self.store.update_trade(int(t["id"]), order_id=order_id, updated_utc=to_iso(now))
+                log.info("trade %s backfilled order id %s", t["id"], order_id)
+                t = self.store.conn.execute(
+                    "SELECT * FROM trades WHERE id = ?", (int(t["id"]),)
+                ).fetchone()
+        order: dict[str, Any] | None = None
+        if order_id:
+            try:
+                order = client.get_order(str(order_id))
+            except BayseTradingError:
+                order = None
+        if order is not None:
+            status = str(order.get("status") or t["status"])
+            if status != t["status"]:
+                self.store.update_trade(int(t["id"]), status=status, updated_utc=to_iso(now))
+            if status in CLOSED_UNFILLED and filled_shares_of(order) == 0:
+                self._close_unfilled(t, status, now)
+                return
+        market = self._market_for(t)
+        resolved = market is not None and bool(getattr(market, "resolved_outcome", None))
+        if order is not None:
+            if resolved:
+                self._settle(t, order, market, now)
+            return
+        # No order on Bayse for this trade.
+        close = parse_iso(str(t["window_start_utc"])) + timedelta(minutes=15)
+        if (resolved or now >= close) and now >= close + timedelta(seconds=UNMATCHED_GRACE_S):
+            self._close_unfilled(t, "unmatched", now)
 
     def _settle(self, t: Any, order: Mapping[str, Any], market: Any, now: datetime) -> None:
         from edgetrader.data.recorder import winner_label_from_resolved
@@ -916,19 +1099,44 @@ class LiveAutoTrader:
             updated_utc=to_iso(now),
         )
         if filled_shares > 0:
-            self.outbox.append(
-                _settle_notice(
-                    {**dict(t), "payout_ngn": payout, "pnl_ngn": pnl},
-                    filled_shares=filled_shares,
-                    spent=spent,
-                    winner=winner,
-                    settled_at=now,
-                )
+            cid = int(dict(t)["chat_id"]) if dict(t).get("chat_id") is not None else None
+            s_notice = _settle_notice(
+                {**dict(t), "payout_ngn": payout, "pnl_ngn": pnl},
+                filled_shares=filled_shares,
+                spent=spent,
+                winner=winner,
+                settled_at=now,
             )
-            for ev in self.store.record_block_settlement(pnl):
-                if ev.kind == "auto_stop":
-                    self.armed = False
-                self.outbox.append(_block_notice(ev))
+            s_notice.chat_id = cid if self.multi_user else None
+            self.outbox.append(s_notice)
+            if self.multi_user and cid is not None:
+                auto_paused, events = self.store.record_user_settlement(
+                    cid, pnl, now.strftime("%Y-%m-%d")
+                )
+                if auto_paused:
+                    self.outbox.append(
+                        Notice(
+                            pre(
+                                "⏸ AUTO-PAUSED (5 CONSECUTIVE LOSSES)\n"
+                                "Your trading has been paused automatically for protection.\n"
+                                "Send /start_trading or tap Start Trading whenever ready."
+                            ),
+                            None,
+                            "",
+                            chat_id=cid,
+                        )
+                    )
+                for ev in events:
+                    if ev.kind == "auto_stop":
+                        self.armed = False
+                    bn = _block_notice(ev)
+                    bn.chat_id = cid
+                    self.outbox.append(bn)
+            else:
+                for ev in self.store.record_block_settlement(pnl):
+                    if ev.kind == "auto_stop":
+                        self.armed = False
+                    self.outbox.append(_block_notice(ev))
 
 
 def run(
@@ -951,9 +1159,18 @@ def run(
         if isinstance(notice, str):
             notice = Notice(notice, None, "")
         text = notice.text if notice.text.startswith("<pre>") else pre(notice.text)
-        for chat in chats:
+        targets = [notice.chat_id] if notice.chat_id is not None else chats
+        for chat in targets:
             try:
-                send_receipt(tg, chat, text, notice.image, notice.caption, config.token)
+                send_receipt(
+                    tg,
+                    chat,
+                    text,
+                    notice.image,
+                    notice.caption,
+                    config.token,
+                    reply_markup=notice.reply_markup,
+                )
             except Exception as exc:
                 log.warning("send failed: %s", redact(str(exc), config.token))
 
@@ -961,7 +1178,12 @@ def run(
         cycles += 1
         if tg is not None:
             try:
-                updates = tg.get_updates(offset, timeout=1)
+                if trader.multi_user:
+                    updates = tg.get_updates(
+                        offset, timeout=1, allowed_updates=["message", "callback_query"]
+                    )
+                else:
+                    updates = tg.get_updates(offset, timeout=1)
             except RuntimeError as exc:
                 updates = []
                 log.warning("poll failed: %s", redact(str(exc), config.token))
@@ -969,6 +1191,84 @@ def run(
                 uid = u.get("update_id")
                 if isinstance(uid, int):
                     offset = uid + 1
+                if trader.multi_user and trader.bot is not None:
+                    cb = u.get("callback_query")
+                    if isinstance(cb, Mapping):
+                        cb_id = str(cb.get("id") or "")
+                        cb_msg = cb.get("message")
+                        cb_chat = cb_msg.get("chat") if isinstance(cb_msg, Mapping) else None
+                        cb_chat_id = cb_chat.get("id") if isinstance(cb_chat, Mapping) else None
+                        raw_cb_from = cb.get("from")
+                        cb_from: Mapping[str, Any] = (
+                            raw_cb_from if isinstance(raw_cb_from, Mapping) else {}
+                        )
+                        cb_data = cb.get("data")
+                        if cb_chat_id is not None and isinstance(cb_data, str):
+                            try:
+                                bot_reply = trader.bot.handle_callback(
+                                    int(str(cb_chat_id)),
+                                    cb_data,
+                                    username=(
+                                        str(cb_from["username"])
+                                        if cb_from.get("username")
+                                        else None
+                                    ),
+                                    first_name=(
+                                        str(cb_from["first_name"])
+                                        if cb_from.get("first_name")
+                                        else None
+                                    ),
+                                )
+                                if cb_id:
+                                    tg.answer_callback_query(cb_id, bot_reply.callback_toast)
+                                send_receipt(
+                                    tg,
+                                    int(str(cb_chat_id)),
+                                    bot_reply.text,
+                                    bot_reply.image,
+                                    bot_reply.caption,
+                                    config.token,
+                                    reply_markup=bot_reply.reply_markup,
+                                )
+                            except Exception as exc:
+                                log.warning("callback failed: %s", redact(str(exc), config.token))
+                        continue
+                    msg = u.get("message")
+                    if not isinstance(msg, Mapping) or not isinstance(msg.get("text"), str):
+                        continue
+                    chat = msg.get("chat")
+                    chat_id = chat.get("id") if isinstance(chat, Mapping) else None
+                    if chat_id is None:
+                        continue
+                    raw_sender = msg.get("from")
+                    sender: Mapping[str, Any] = (
+                        raw_sender if isinstance(raw_sender, Mapping) else {}
+                    )
+                    msg_id = msg.get("message_id")
+                    try:
+                        bot_reply = trader.bot.handle_message(
+                            int(str(chat_id)),
+                            str(msg["text"]),
+                            username=str(sender["username"]) if sender.get("username") else None,
+                            first_name=(
+                                str(sender["first_name"]) if sender.get("first_name") else None
+                            ),
+                            message_id=int(msg_id) if isinstance(msg_id, int) else None,
+                            delete_message=tg.delete_message,
+                        )
+                        send_receipt(
+                            tg,
+                            int(str(chat_id)),
+                            bot_reply.text,
+                            bot_reply.image,
+                            bot_reply.caption,
+                            config.token,
+                            reply_markup=bot_reply.reply_markup,
+                        )
+                    except Exception as exc:
+                        log.warning("reply failed: %s", redact(str(exc), config.token))
+                    continue
+
                 msg = u.get("message")
                 if not isinstance(msg, Mapping):
                     continue
@@ -1010,10 +1310,12 @@ def build_from_env(
     env: Mapping[str, str] | None = None,
 ) -> tuple[LiveAutoTrader, TelegramConfig]:
     env = os.environ if env is None else env
+    tg_config = TelegramConfig.from_env(env)
     creds = BayseCredentials.from_env(env)
     gate = check_live_gate(env.get("TRADING_MODE", "paper"), understand_flag, creds is not None)
     trading = BayseTradingClient(creds) if creds is not None else None
-    store = LiveStore(db_path)
+    store = LiveStore(db_path, admin_chat_id=tg_config.admin_chat_id)
+    cipher = KeyCipher.from_env(env)
     trader = LiveAutoTrader(
         store=store,
         live_allowed=gate.allowed,
@@ -1023,5 +1325,8 @@ def build_from_env(
         feeds=default_feeds(),
         stake=stake_ngn(env.get("LIVE_STAKE_NGN")),
         max_ask=Decimal(env.get("LIVE_MAX_ASK", "0.35")),
+        cipher=cipher,
+        admin_chat_ids=tg_config.allowed_chat_ids,
+        multi_user=True,
     )
-    return trader, TelegramConfig.from_env(env)
+    return trader, tg_config

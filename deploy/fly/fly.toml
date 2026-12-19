@@ -3,7 +3,7 @@ app = "kairos-btc15m"
 primary_region = "iad"
 
 [build]
-  dockerfile = "deploy/fly/Dockerfile"
+  dockerfile = "Dockerfile"
 
 [env]
   TRADING_MODE = "live"

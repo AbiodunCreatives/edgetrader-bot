@@ -65,6 +65,8 @@ DEFAULT_LIVE_DB = Path("/workspace/edgetrader-data/kairos_live_auto.db")
 POLL_S = 5.0
 VOL_LOOKBACK_S = 1800
 ORDER_EXPIRY_BEFORE_CLOSE_S = 90
+# Bayse rejects GTD orders whose expiresAt is < 2 min ahead (HTTP 400); add 10s buffer.
+MIN_GTD_EXPIRY_LEAD_S = 130
 ORDER_MATCH_WINDOW_S = 120  # Bayse order createdAt must be within 2 min of our record
 UNMATCHED_GRACE_S = 300  # close an order-less trade 5 min after its window closes
 CLOSED_UNFILLED = ("cancelled", "expired", "rejected")
@@ -728,7 +730,7 @@ class LiveAutoTrader:
 
     def _execute(
         self, market: Any, best: Candidate, close: datetime, now: datetime, day: str, dry: bool
-    ) -> dict[str, Any]:
+    ) -> dict[str, Any] | None:
         row: dict[str, Any] = {
             "market_id": market.market_id,
             "window_start_utc": to_iso(market.window_start),
@@ -751,6 +753,12 @@ class LiveAutoTrader:
             return row
         assert self.trading is not None and best.limit_price is not None
         expires = close - timedelta(seconds=ORDER_EXPIRY_BEFORE_CLOSE_S)
+        if (expires - now).total_seconds() < MIN_GTD_EXPIRY_LEAD_S:
+            # Too late in the window: Bayse would reject with HTTP 400. Skip before
+            # recording so no trade row, no failed-order alert, and the window stays open.
+            self.last_skip = "GTD_EXPIRY_TOO_CLOSE"
+            log.info("signal blocked: %s", self.last_skip)
+            return None
         body = build_limit_buy(
             best.outcome_id,
             Decimal(str(row["stake_ngn"])),

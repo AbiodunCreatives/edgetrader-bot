@@ -78,12 +78,13 @@ h1 { font-size: clamp(40px, 11vw, 72px); }
 .hero-foot { margin-top: var(--s5); font-size: 13px; color: var(--on-ink-muted); }
 
 /* Metric cards */
-.metrics { margin-top: var(--s4); display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
-.metric { border: var(--border); background: var(--bg); padding: var(--s4); }
-.metric-value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
-.metric-label { margin-top: var(--s2); font-size: 14px; font-weight: 500; }
-.metric-note { margin-top: var(--s1); font-size: 13px; color: var(--muted); }
-.progress { margin-top: var(--s3); height: 10px; border: var(--border); background: var(--bg); }
+.metrics { margin-top: var(--s4); display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+main.wrap { padding-top: var(--s4); }
+.metric { border: var(--border); background: var(--bg); padding: var(--s3); }
+.metric-value { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+.metric-label { margin-top: var(--s1); font-size: 13px; font-weight: 500; line-height: 1.3; }
+.metric-note { margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.progress { margin-top: var(--s2); height: 8px; border: var(--border); background: var(--bg); }
 .progress span { display: block; height: 100%; width: 0; background: var(--ink); transition: width 300ms ease; }
 
 /* Tabs */
@@ -140,7 +141,10 @@ table.decisions td.reasons { color: var(--muted); min-width: 180px; }
 
 @media (min-width: 720px) {
   .wrap { padding-left: var(--s6); padding-right: var(--s6); }
-  .metrics { grid-template-columns: repeat(4, 1fr); gap: var(--s4); }
+  main.wrap { padding-top: var(--s5); }
+  .metrics { grid-template-columns: repeat(4, 1fr); gap: var(--s3); }
+  .metric { padding: var(--s4); }
+  .metric-value { font-size: 28px; }
   .tabs { grid-template-columns: repeat(3, 1fr); }
   .tabs button { text-align: center; }
   .hero { padding: var(--s7); }

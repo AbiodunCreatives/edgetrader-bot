@@ -1,0 +1,19 @@
+[Unit]
+Description=Kairos paper runner
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=__KAIROS_USER__
+WorkingDirectory=/opt/kairos/edgetrader-bot
+EnvironmentFile=/etc/kairos/kairos.env
+Environment=PYTHONUNBUFFERED=1
+
+ExecStart=/opt/kairos/edgetrader-bot/.venv/bin/edgetrader paper --db /opt/kairos/data/kairos_paper.db --interval 5 --bankroll 1000
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

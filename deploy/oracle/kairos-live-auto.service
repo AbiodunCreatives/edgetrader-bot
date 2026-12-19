@@ -1,0 +1,20 @@
+[Unit]
+Description=Kairos live NGN auto-trader (starts disarmed)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=__KAIROS_USER__
+WorkingDirectory=/opt/kairos/edgetrader-bot
+EnvironmentFile=/etc/kairos/kairos.env
+Environment=PYTHONUNBUFFERED=1
+# live-auto reads the recorder DB at /workspace/edgetrader-data (bind-mounted)
+BindPaths=/opt/kairos/data:/workspace/edgetrader-data
+ExecStart=/opt/kairos/edgetrader-bot/.venv/bin/edgetrader live-auto --i-understand-real-money --db /opt/kairos/data/kairos_live_auto.db
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

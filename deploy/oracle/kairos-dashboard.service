@@ -1,0 +1,21 @@
+[Unit]
+Description=Kairos dashboard snapshot publisher
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=__KAIROS_USER__
+WorkingDirectory=/opt/kairos/edgetrader-bot
+EnvironmentFile=/etc/kairos/kairos.env
+Environment=PYTHONUNBUFFERED=1
+# The publisher uses fixed /workspace paths; map them onto the install paths.
+BindPaths=/opt/kairos/data:/workspace/edgetrader-data
+BindPaths=/opt/kairos/edgetrader-bot:/workspace/edgetrader-bot
+ExecStart=/opt/kairos/edgetrader-bot/.venv/bin/python scripts/publish_dashboard_snapshot.py --gist-id ${GIST_ID} --interval 30
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

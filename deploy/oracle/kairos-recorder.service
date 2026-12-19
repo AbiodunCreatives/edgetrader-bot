@@ -1,0 +1,19 @@
+[Unit]
+Description=Kairos Bayse BTC 15m + BTC price recorder
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=__KAIROS_USER__
+WorkingDirectory=/opt/kairos/edgetrader-bot
+EnvironmentFile=/etc/kairos/kairos.env
+Environment=PYTHONUNBUFFERED=1
+
+ExecStart=/opt/kairos/edgetrader-bot/.venv/bin/edgetrader record --db /opt/kairos/data/bayse_btc15m.db --interval 5
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

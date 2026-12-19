@@ -115,8 +115,8 @@ main.wrap { padding-top: var(--s4); }
 .bar-fill { display: block; height: 100%; background: var(--ink); }
 
 /* Filters */
-.filters { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s4); }
-.filter { min-height: 44px; min-width: 56px; padding: 0 var(--s4); border: var(--border); background: var(--bg); font-weight: 600; font-size: 14px; transition: background-color 150ms ease, color 150ms ease; }
+.filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s2); margin-bottom: var(--s4); }
+.filter { min-height: 44px; min-width: 0; padding: 0 var(--s2); white-space: nowrap; text-align: center; border: var(--border); background: var(--bg); font-weight: 600; font-size: 14px; transition: background-color 150ms ease, color 150ms ease; }
 .filter:hover { background: var(--surface); }
 .filter:active, .filter[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
 
@@ -200,3 +200,13 @@ table.decisions td.reasons { color: var(--muted); min-width: 180px; }
   table.calls-table td.outcome { grid-row: 4; grid-column: 2 / -1; }
 }
 .mode-tag { white-space: nowrap; }
+
+/* Desktop: filters size to their labels, still one row */
+@media (min-width: 720px) {
+  .filters { display: flex; flex-wrap: nowrap; }
+  .filter { min-width: 72px; padding: 0 var(--s4); }
+}
+@media (max-width: 359px) {
+  .filters { gap: 6px; }
+  .filter { font-size: 13px; padding: 0 4px; }
+}

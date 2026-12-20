@@ -28,5 +28,22 @@ if [[ "${ENABLE_RECORDER:-0}" == "1" ]]; then
   edgetrader record --db "${DATA_DIR}/bayse_btc15m.db" --interval 5 &
 fi
 
+# Dashboard snapshot publisher: pushes a read-only snapshot to the public Gist every 45s.
+# Runs in a supervised loop so it restarts itself; failures never affect live-auto or the recorder.
+if [[ -n "${KAIROS_GIST_TOKEN:-}" ]]; then
+  echo "kairos: starting dashboard snapshot publisher in the background"
+  (
+    while true; do
+      nice -n 10 python /app/scripts/publish_dashboard_snapshot.py \
+        --gist-id "${KAIROS_GIST_ID:-627168659590f86c1a735348680b996b}" \
+        --interval "${KAIROS_PUBLISH_INTERVAL:-45}" --heavy-every 10 || true
+      echo "kairos: dashboard publisher exited; restarting in 30s"
+      sleep 30
+    done
+  ) &
+else
+  echo "kairos: KAIROS_GIST_TOKEN not set; dashboard publisher disabled"
+fi
+
 echo "kairos: starting live-auto (starts disarmed)"
 exec edgetrader live-auto --i-understand-real-money --db "${DATA_DIR}/kairos_live_auto.db"

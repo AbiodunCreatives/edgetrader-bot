@@ -33,7 +33,7 @@ DATA = Path("/workspace/edgetrader-data")
 PAPER_DB = DATA / "kairos_paper.db"
 RECORDER_DB = DATA / "bayse_btc15m.db"
 KILL_FLAG = Path("/workspace/edgetrader-bot/edgetrader.kill")
-CLI = Path("/workspace/edgetrader-bot/.venv/bin/edgetrader")
+CLI = Path(os.environ.get("KAIROS_CLI") or ("/workspace/edgetrader-bot/.venv/bin/edgetrader" if Path("/workspace/edgetrader-bot/.venv/bin/edgetrader").exists() else "/usr/local/bin/edgetrader"))
 RECORDER_START_UTC = datetime(2026, 12, 18, 17, 54, 47, tzinfo=UTC)  # Fri 18 Dec 18:54 WAT
 RECORDER_HOURS = 48.0
 START_BANKROLL = 1000.0
@@ -530,9 +530,37 @@ def build(heavy=True, cache=None):
 
 
 def publish(gist_id, snap):
+    """Update the snapshot Gist: GitHub REST API when a token env var is set (Fly.io), else gh CLI."""
+    content = json.dumps(snap, separators=(",", ":"))
+    token = (os.environ.get("KAIROS_GIST_TOKEN") or os.environ.get("GH_TOKEN") or "").strip()
+    if token:
+        import urllib.error
+        import urllib.request
+
+        body = json.dumps({"files": {"kairos-snapshot.json": {"content": content}}}).encode()
+        req = urllib.request.Request(
+            f"https://api.github.com/gists/{gist_id}",
+            data=body,
+            method="PATCH",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "Content-Type": "application/json",
+                "User-Agent": "kairos-dashboard-publisher",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                if resp.status != 200:
+                    raise RuntimeError(f"gist patch HTTP {resp.status}")
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(f"gist patch HTTP {exc.code}") from None
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"gist patch failed: {type(exc.reason).__name__}") from None
+        return
     with tempfile.TemporaryDirectory(prefix="kairos-gist-") as tmp:
         f = Path(tmp) / "kairos-snapshot.json"
-        f.write_text(json.dumps(snap, separators=(",", ":")))
+        f.write_text(content)
         p = subprocess.run(["gh", "gist", "edit", gist_id, "-f", "kairos-snapshot.json", str(f)],
                            capture_output=True, text=True, timeout=60)
         if p.returncode != 0:

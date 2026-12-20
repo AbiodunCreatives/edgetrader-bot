@@ -1,0 +1,113 @@
+/* Kairos BTC 15M live chart (Telegram Mini App). Same stark black-and-white system as the dashboard.
+   Emerald and crimson are used only for Up/Down direction, the price curve vs the price to beat, and the difference. */
+@font-face { font-family: "Poppins"; src: url("/fonts/Poppins-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Poppins"; src: url("/fonts/Poppins-500.woff2") format("woff2"); font-weight: 500; font-style: normal; font-display: swap; }
+@font-face { font-family: "Poppins"; src: url("/fonts/Poppins-600.woff2") format("woff2"); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: "Poppins"; src: url("/fonts/Poppins-700.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+
+:root {
+  --bg: #FFFFFF;
+  --ink: #0A0A0A;
+  --muted: #525252;
+  --on-ink: #FFFFFF;
+  --on-ink-muted: #D4D4D4;
+  --surface: #F5F5F5;
+  --grid: #E5E5E5;
+  --up: #0A7B3E;
+  --down: #C81E1E;
+  --border: 2px solid var(--ink);
+  --font: "Poppins", "Helvetica Neue", Arial, sans-serif;
+}
+
+* { box-sizing: border-box; border-radius: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-x: hidden;
+}
+p, h1, h2, dl, dd, figure { margin: 0; }
+h1, h2 { font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.signal :focus-visible { outline-color: var(--on-ink); }
+
+.wrap { width: 100%; max-width: 760px; margin: 0 auto; padding: 0 16px calc(24px + env(safe-area-inset-bottom)); }
+
+/* Top bar: one row, never wraps */
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: nowrap; min-height: 64px; padding: 8px 0; border-bottom: var(--border); }
+.brand { display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
+.wordmark { font-weight: 700; font-size: 20px; letter-spacing: 0.04em; }
+.brand-sub { font-weight: 600; font-size: 13px; color: var(--muted); letter-spacing: 0.04em; }
+.bar-right { display: flex; align-items: center; gap: 8px; flex: none; }
+.countdown { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 72px; padding: 0 10px; border: var(--border); background: var(--ink); color: var(--on-ink); font-weight: 700; font-size: 16px; }
+.btn { min-height: 44px; min-width: 44px; padding: 0 14px; border: var(--border); background: var(--bg); font-weight: 600; font-size: 14px; }
+.btn:active { background: var(--ink); color: var(--on-ink); }
+.btn[disabled] { color: var(--muted); cursor: progress; }
+
+.window-line { margin-top: 12px; font-size: 13px; color: var(--muted); }
+
+/* Price strip */
+.prices { display: grid; grid-template-columns: 1.2fr 1fr 1fr; border: var(--border); margin-top: 12px; }
+.price { padding: 12px; min-width: 0; }
+.price + .price { border-left: var(--border); }
+.label { font-size: 12px; font-weight: 500; color: var(--muted); }
+.value { font-weight: 700; font-size: 18px; letter-spacing: -0.02em; white-space: nowrap; }
+.value.big { font-size: 24px; letter-spacing: -0.03em; }
+.delta-sub { display: block; font-size: 12px; font-weight: 600; }
+.up { color: var(--up); }
+.down { color: var(--down); }
+
+/* Chart */
+.chart-card { margin-top: 16px; border: var(--border); }
+.chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 10px 12px; border-bottom: var(--border); }
+.chart-head h1 { font-size: 15px; }
+.chart-note { font-size: 12px; color: var(--muted); text-align: right; }
+.chart-box { position: relative; padding: 4px; }
+#chart { display: block; width: 100%; height: 260px; touch-action: pan-y; }
+.chart-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; }
+.chart-empty[hidden] { display: none; }
+
+/* Odds */
+.odds { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.odd { border: var(--border); padding: 12px; }
+.odd-side { font-weight: 700; font-size: 20px; letter-spacing: -0.02em; margin-bottom: 6px; }
+.odd dl div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 4px 0; }
+.odd dt { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.odd dd { font-weight: 700; font-size: 17px; }
+
+/* Signal */
+.signal { margin-top: 16px; background: var(--ink); color: var(--on-ink); padding: 16px; }
+.signal-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.signal h2 { font-size: 14px; font-weight: 600; color: var(--on-ink-muted); letter-spacing: 0; }
+.signal-verdict { font-weight: 700; font-size: 32px; letter-spacing: -0.03em; line-height: 1; }
+.signal-rows { margin-top: 12px; border-top: 2px solid var(--on-ink); }
+.signal-rows div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #404040; }
+.signal-rows dt { color: var(--on-ink-muted); font-size: 14px; }
+.signal-rows dd { font-weight: 600; text-align: right; }
+.signal-link { display: inline-flex; align-items: center; min-height: 44px; margin-top: 12px; padding: 0 14px; border: 2px solid var(--on-ink); color: var(--on-ink); font-weight: 600; font-size: 14px; text-decoration: none; }
+
+.foot { margin-top: 12px; font-size: 12px; color: var(--muted); }
+
+@media (max-width: 479px) {
+  .prices { grid-template-columns: 1fr 1fr; }
+  .price { padding: 10px 12px; }
+  .price-spot { grid-column: 1 / -1; border-bottom: var(--border); }
+  .price + .price { border-left: 0; }
+  .price:last-child { border-left: var(--border); }
+  .value.big { font-size: 30px; }
+  .value { font-size: 18px; }
+}
+@media (min-width: 720px) {
+  #chart { height: 340px; }
+  .value.big { font-size: 30px; }
+  .value { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

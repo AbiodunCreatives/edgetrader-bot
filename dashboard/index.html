@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="description" content="Kairos paper-mode monitor for BTC 15-minute Up or Down markets. Read-only.">
+<meta name="robots" content="noindex">
+<title>Kairos paper monitor</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/Poppins-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/Poppins-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <div class="topbar-left"><span class="wordmark">KAIROS</span><span class="mode-tag">Paper mode</span></div>
+    <span class="spacer"></span>
+    <button class="btn refresh" id="refresh" type="button">Refresh</button>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <h1 class="sr-only">Kairos</h1>
+  <p class="sr-only" id="status" role="status" aria-live="polite"></p>
+
+  <section class="metrics" aria-label="Performance scorecard">
+    <div class="metric">
+      <p class="metric-value" id="s-calls">…</p>
+      <p class="metric-label">Calls fired</p>
+      <p class="metric-note" id="s-calls-note"></p>
+    </div>
+    <div class="metric">
+      <p class="metric-value" id="s-correct">…</p>
+      <p class="metric-label">Correct calls</p>
+      <p class="metric-note" id="s-correct-note"></p>
+    </div>
+    <div class="metric">
+      <p class="metric-value" id="s-pnl">…</p>
+      <p class="metric-label">Net P&amp;L, paper</p>
+      <p class="metric-note" id="s-pnl-note"></p>
+    </div>
+    <div class="metric">
+      <p class="metric-value" id="s-sys">…</p>
+      <p class="metric-label">System and 48-hour recorder</p>
+      <div class="progress" role="progressbar" aria-label="Recorder progress" aria-valuemin="0" aria-valuemax="100" id="m-rec-bar"><span></span></div>
+      <p class="metric-note" id="s-sys-note"></p>
+    </div>
+  </section>
+
+  <section class="calls" aria-labelledby="calls-h">
+    <h2 class="section-h" id="calls-h">Trade calls</h2>
+    <hr class="rule">
+    <p class="call-empty" id="calls-empty" hidden></p>
+    <div class="table-wrap" id="calls-wrap" hidden>
+      <table class="decisions calls-table">
+        <thead>
+          <tr><th scope="col">Opened (WAT)</th><th scope="col">Window</th><th scope="col">Side</th><th scope="col" class="num">Entry</th><th scope="col" class="num">Fee</th><th scope="col" class="num">Stake</th><th scope="col">Outcome</th><th scope="col" class="num">P&amp;L</th></tr>
+        </thead>
+        <tbody id="call-rows"></tbody>
+      </table>
+    </div>
+    <dl class="rows calls-totals" id="calls-totals"></dl>
+  </section>
+
+  <section class="hero" aria-labelledby="hero-h">
+    <h2 id="hero-h" class="sr-only">Latest decision</h2>
+    <div class="hero-head">
+      <p class="hero-action" id="h-action">…</p>
+      <p class="hero-side" id="h-side"></p>
+    </div>
+    <p class="hero-reason" id="h-reason"></p>
+    <div class="hero-edge">
+      <span class="hero-edge-num" id="h-edge">…</span>
+      <span class="hero-edge-label">Net edge after ask and fee</span>
+    </div>
+    <dl class="hero-grid">
+      <div><dt>Model probability</dt><dd id="h-model">…</dd></div>
+      <div><dt>Ask plus fee</dt><dd id="h-cost">…</dd></div>
+      <div><dt>BTC spot</dt><dd id="h-spot">…</dd></div>
+      <div><dt>Price to beat</dt><dd id="h-beat">…</dd></div>
+      <div><dt>Spread</dt><dd id="h-spread">…</dd></div>
+      <div><dt>Feed gap, Coinbase vs Kraken</dt><dd id="h-gap">…</dd></div>
+    </dl>
+    <p class="hero-foot" id="h-foot"></p>
+  </section>
+
+  <section class="feed" id="panel-feed" aria-label="Decision feed">
+    <h2 class="section-h" id="btc-h">BTC price</h2>
+    <hr class="rule">
+    <section class="kc" aria-labelledby="btc-h">
+      <div class="kc-head">
+        <div class="kc-prices">
+          <div class="kc-price">
+            <p class="kc-label">Price target</p>
+            <p class="kc-value" id="kc-target">—</p>
+          </div>
+          <div class="kc-price">
+            <p class="kc-label">Current price</p>
+            <p class="kc-value" id="kc-current">—</p>
+          </div>
+        </div>
+        <p class="kc-timer" id="kc-timer" aria-label="Time left in this 15-minute round"><span id="kc-countdown">--:--</span><svg class="kc-hourglass" viewBox="0 0 16 20" aria-hidden="true" focusable="false"><path d="M2 1h12M2 19h12M3.5 1v3.2c0 2.2 4.5 3.6 4.5 5.8s-4.5 3.6-4.5 5.8V19M12.5 1v3.2c0 2.2-4.5 3.6-4.5 5.8s4.5 3.6 4.5 5.8V19" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></p>
+      </div>
+      <div class="kc-sub">
+        <p class="kc-chance"><span class="kc-chance-num" id="kc-chance">—</span><span class="kc-chance-word">CHANCE UP</span></p>
+        <div class="kc-modes" role="group" aria-label="Chart style">
+          <button type="button" class="kc-mode" data-mode="candle" aria-pressed="true" aria-label="Candles"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 2v3M6 15v3M14 4v3M14 13v3" stroke="currentColor" stroke-width="1.6"/><rect x="4" y="5" width="4" height="10" fill="currentColor"/><rect x="12" y="7" width="4" height="6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+          <button type="button" class="kc-mode" data-mode="line" aria-pressed="false" aria-label="Line"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 14l5-6 4 3 7-8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
+        </div>
+      </div>
+      <div class="kc-plot" id="kc-plot">
+        <svg id="kc-svg" role="img" aria-label="BTC candlestick chart"></svg>
+        <div class="kc-tip" id="kc-tip" hidden></div>
+        <p class="kc-empty" id="kc-empty" hidden>Candle data unavailable right now.</p>
+      </div>
+      <div class="kc-tfs" role="group" aria-label="Candle timeframe">
+        <button type="button" class="kc-tf" data-tf="1m" aria-pressed="true">1m</button>
+        <button type="button" class="kc-tf" data-tf="15m" aria-pressed="false">15m</button>
+        <button type="button" class="kc-tf" data-tf="1h" aria-pressed="false">1h</button>
+      </div>
+      <p class="kc-foot" id="kc-foot"></p>
+    </section>
+
+    <h2 class="section-h">Why Kairos passed</h2>
+    <hr class="rule">
+    <p class="section-note muted">Counts of reasons across all paper decisions. One decision can carry several reasons.</p>
+    <div id="bars" class="bars"></div>
+
+    <h2 class="section-h">Recent decisions</h2>
+    <hr class="rule">
+    <div class="filters" role="group" aria-label="Filter decisions">
+      <button class="filter" type="button" data-filter="all" aria-pressed="true">All</button>
+      <button class="filter" type="button" data-filter="ENTER" aria-pressed="false">Enter</button>
+      <button class="filter" type="button" data-filter="PASS" aria-pressed="false">Pass</button>
+      <button class="filter" type="button" data-filter="Up" aria-pressed="false">Up</button>
+      <button class="filter" type="button" data-filter="Down" aria-pressed="false">Down</button>
+    </div>
+    <div class="table-wrap">
+      <table class="decisions">
+        <thead>
+          <tr><th scope="col">Time (WAT)</th><th scope="col">Action</th><th scope="col">Side</th><th scope="col" class="num">Model</th><th scope="col" class="num">Ask + fee</th><th scope="col" class="num">Net edge</th><th scope="col">Reasons</th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="empty" id="rows-empty" hidden>No decisions match this filter.</p>
+  </section>
+
+  <div class="tabs" role="tablist" aria-label="More detail">
+    <button role="tab" id="tab-rec" aria-controls="panel-rec" aria-selected="false" type="button">Recorder &amp; calibration</button>
+    <button role="tab" id="tab-risk" aria-controls="panel-risk" aria-selected="false" type="button">Risk guardrails</button>
+  </div>
+
+  <section role="tabpanel" id="panel-rec" aria-labelledby="tab-rec" tabindex="0" hidden>
+    <h2 class="section-h">Recording progress</h2>
+    <hr class="rule">
+    <dl class="rows" id="rec-rows"></dl>
+
+    <h2 class="section-h">Replay</h2>
+    <hr class="rule">
+    <dl class="rows" id="replay-rows"></dl>
+
+    <h2 class="section-h">Calibration</h2>
+    <hr class="rule">
+    <dl class="rows" id="cal-rows"></dl>
+  </section>
+
+  <section role="tabpanel" id="panel-risk" aria-labelledby="tab-risk" tabindex="0" hidden>
+    <h2 class="section-h">Hard-coded risk limits</h2>
+    <hr class="rule">
+    <p class="section-note muted">These ceilings live in code. Settings can only tighten them, never loosen them.</p>
+    <dl class="rows" id="risk-rows"></dl>
+
+    <h2 class="section-h">Current state</h2>
+    <hr class="rule">
+    <dl class="rows" id="state-rows"></dl>
+  </section>
+</main>
+
+<footer class="wrap footer">
+  <p>Kairos paper monitor. Read-only view of simulated trading. Live trading is disabled.</p>
+</footer>
+
+<script src="/app.js" defer></script>
+<script src="/candles.js" defer></script>
+</body>
+</html>

@@ -14,10 +14,10 @@ from pathlib import Path
 from typing import Any
 
 # Hard ceilings (code, not configurable upward from env or Telegram).
-HARD_MAX_STAKE_NGN = Decimal("200")  # base stake ceiling (env can only lower it)
+HARD_MAX_STAKE_NGN = Decimal("800")  # raised ceiling: env can lower, never above 800
 BASE_STAKE_NGN = Decimal("200")
 STEP_UP_NGN = Decimal("50")
-MAX_STEP_UP_STAKE_NGN = Decimal("500")  # absolute per-trade ceiling after step-ups
+MAX_STEP_UP_STAKE_NGN = Decimal("800")  # absolute per-trade ceiling after step-ups
 BLOCK_SIZE = 10  # settled filled trades per block
 LOSS_STREAK_STOP = 5  # consecutive losses that auto-stop after a step-up
 HARD_DAILY_SPEND_NGN = Decimal("5000")

@@ -24,6 +24,7 @@ from edgetrader.exec import receipts
 from edgetrader.exec.crypto import KeyCipher, KeyCipherError
 from edgetrader.exec.live_auto import (
     BASE_STAKE_NGN,
+    HARD_MAX_STAKE_NGN,
     HARD_DAILY_MAX_TRADES,
     HARD_DAILY_SPEND_NGN,
     LOSS_STREAK_STOP,

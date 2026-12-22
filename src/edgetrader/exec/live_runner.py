@@ -337,7 +337,7 @@ class LiveAutoTrader:
         self.read_client = trading  # read-only balance even when gate closed, if creds exist
         self.public = public
         self.feeds = feeds or []
-        self.stake = min(stake, Decimal("200"))
+        self.stake = min(stake, HARD_MAX_STAKE_NGN)
         self.min_ask = min_ask
         self.max_ask = max_ask
         self.recorder_db = recorder_db
@@ -374,10 +374,19 @@ class LiveAutoTrader:
 
     @property
     def current_stake(self) -> Decimal:
-        """Stake for the next order: the persisted block stake, never above NGN 500."""
+        """Stake for the next order.
+
+        When the block stake is at base (no step-up active), pick a random
+        amount between ₦200 and ₦800 rounded to the nearest ₦50.  Once a
+        profitable block triggers a step-up the block stake takes over and
+        grows deterministically via clamp_stake.
+        """
+        import random
         block = clamp_stake(self.store.block_state().block_stake_ngn)
-        if block <= BASE_STAKE_NGN and self.stake < BASE_STAKE_NGN:
-            return self.stake  # env lowered the base stake
+        if block <= BASE_STAKE_NGN:
+            # Random stake ₦200–₦800 in ₦50 increments (13 possible values)
+            steps = random.randint(0, 12)  # 0×50=₦200 … 12×50=₦800
+            return Decimal(200 + steps * 50)
         return block
 
     def _block_rows(self) -> list[tuple[str, str]]:

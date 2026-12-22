@@ -41,6 +41,12 @@ const envSchema = z.object({
   // AI token budget (total input+output tokens allowed per 24-hour window)
   ANTHROPIC_DAILY_TOKEN_BUDGET: z.coerce.number().default(100_000),
 
+  // Cheap-side automated trader
+  // Chat ID to receive trade notifications (can be a user ID or group ID)
+  CHEAP_SIDE_CHAT_ID: z.coerce.number().optional(),
+  // Bayse API key used by the automated trader (separate from user-connected keys)
+  CHEAP_SIDE_BAYSE_API_KEY: z.string().optional(),
+
   // Admin
   ADMIN_TELEGRAM_ID: z.coerce.number().optional(),
 

@@ -31,6 +31,8 @@ import { sendAlert, sendDailyPicks } from "./notifier.js";
 import { redis } from "../../utils/rateLimit.js";
 import { cacheGet, cacheSet } from "../../utils/cache.js";
 import type { MarketData } from "../markets/types.js";
+import { runCheapSideSession } from "../trading/cheapSideTrader.js";
+import { config } from "../../config.js";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
@@ -225,6 +227,27 @@ async function runDailyPicks(): Promise<void> {
   );
 }
 
+// ── Job 3: Cheap-side BTC-15m trader ─────────────────────────────────────
+
+async function runCheapSide(): Promise<void> {
+  const { CHEAP_SIDE_CHAT_ID, CHEAP_SIDE_BAYSE_API_KEY, BOT_TOKEN } = config;
+
+  if (!CHEAP_SIDE_CHAT_ID || !CHEAP_SIDE_BAYSE_API_KEY) {
+    // Not configured — silently skip rather than error every 15 minutes
+    return;
+  }
+
+  try {
+    await runCheapSideSession({
+      botToken: BOT_TOKEN,
+      apiKey:   CHEAP_SIDE_BAYSE_API_KEY,
+      chatId:   CHEAP_SIDE_CHAT_ID,
+    });
+  } catch (err) {
+    console.error("[scheduler:cheapside] Unhandled error:", err);
+  }
+}
+
 // ── Entry point ────────────────────────────────────────────────────────────
 
 export function startScheduler(): void {
@@ -240,9 +263,18 @@ export function startScheduler(): void {
     timezone: "UTC",
   });
 
+  // Fires at :00 and :15 and :30 and :45 of every hour.
+  // noOverlap ensures a slow order placement never causes a double-entry.
+  nodeCron.schedule("*/15 * * * *", runCheapSide, {
+    name: "cheap-side-trader",
+    noOverlap: true,
+    timezone: "UTC",
+  });
+
   console.log(
     "[scheduler] Started:\n" +
-      "  • alert-checker  — every 5 minutes (UTC)\n" +
-      "  • daily-picks    — 07:00 UTC daily"
+      "  • alert-checker     — every 5 minutes (UTC)\n" +
+      "  • daily-picks       — 07:00 UTC daily\n" +
+      "  • cheap-side-trader — every 15 minutes (UTC)"
   );
 }

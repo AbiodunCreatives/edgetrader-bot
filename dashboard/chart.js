@@ -499,3 +499,48 @@
     }
     haptic("impact", "light");
     renderTradeCard();
+  });
+  $("flip-side").addEventListener("click", function () {
+    trade.side = trade.side === "Up" ? "Down" : "Up";
+    setTradeStatus("");
+    haptic("impact", "light");
+    renderTradeCard();
+  });
+  $("buy-amount").addEventListener("input", renderTradeCard);
+  $("sell-shares").addEventListener("input", renderTradeCard);
+  $("limit-price-input").addEventListener("input", renderTradeCard);
+
+  $("buy-chips").addEventListener("click", function (e) {
+    var btn = e.target.closest("button");
+    if (!btn) return;
+    var cur = parseFloat($("buy-amount").value) || 0;
+    if (btn.dataset.clear) {
+      $("buy-amount").value = "0";
+    } else if (btn.dataset.set) {
+      $("buy-amount").value = btn.dataset.set;
+    } else if (btn.dataset.add) {
+      $("buy-amount").value = String(cur + parseFloat(btn.dataset.add));
+    }
+    haptic("impact", "light");
+    renderTradeCard();
+  });
+
+  $("sell-chips").addEventListener("click", function (e) {
+    var btn = e.target.closest("button");
+    if (!btn || !btn.dataset.pct) return;
+    var held = heldSharesForSide();
+    var pctVal = parseFloat(btn.dataset.pct) / 100;
+    var val = Math.floor(held * pctVal * 100) / 100;
+    $("sell-shares").value = String(val);
+    haptic("impact", "light");
+    renderTradeCard();
+  });
+
+  $("confirm-buy").addEventListener("click", submitTrade);
+  $("confirm-sell").addEventListener("click", submitTrade);
+
+  renderTradeCard();
+  loadTradeState();
+  setInterval(function () { if (!document.hidden) loadTradeState(); }, 10000);
+
+})();

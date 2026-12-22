@@ -875,13 +875,17 @@ class LiveAutoTrader:
         if avail is not None and avail < user.stake_ngn:
             log.info("user %s signal blocked: INSUFFICIENT_NGN_BALANCE", user.chat_id)
             return None
+        # Compute randomised stake for this trade (₦200–₦800 when at base block)
+        trade_stake = self.current_stake
+        if avail is not None and avail < trade_stake:
+            trade_stake = max(user.stake_ngn, self.current_stake.quantize(Decimal("1")))
         row: dict[str, Any] = {
             "market_id": market.market_id,
             "window_start_utc": to_iso(market.window_start),
             "day_utc": day,
             "outcome_id": best.outcome_id,
             "side": best.side,
-            "stake_ngn": str(user.stake_ngn),
+            "stake_ngn": str(trade_stake),
             "limit_price": str(best.limit_price),
             "model_p": str(best.p_side),
             "edge": str(best.edge),
@@ -893,7 +897,7 @@ class LiveAutoTrader:
         }
         body = build_limit_buy(
             best.outcome_id,
-            user.stake_ngn,
+            trade_stake,
             best.limit_price,
             time_in_force="GTD",
             expires_at=expires.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),

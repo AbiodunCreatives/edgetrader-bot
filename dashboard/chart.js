@@ -228,6 +228,7 @@
     renderOdds(d);
     renderSignal(d);
     drawChart();
+    if (typeof renderTradeCard === "function") renderTradeCard();
     renderFoot(d, state.lastFetchOk !== false);
   }
 
@@ -276,4 +277,225 @@
   setInterval(function () { if (!document.hidden) load(false); }, POLL_MS);
   setInterval(renderCountdown, 1000);
   document.addEventListener("visibilitychange", function () { if (!document.hidden) load(false); });
-})();
+
+  // --- Kairos Mini App Buy & Sell Card (Fly.io authenticated API) ---
+  var TRADE_API = "https://kairos-btc15m.fly.dev";
+  var trade = {
+    action: "buy",      // "buy" | "sell"
+    side: "Up",         // "Up" | "Down"
+    limitMode: false,
+    balanceNgn: null,
+    positions: { UP: 0, DOWN: 0 },
+    market: null,
+    busy: false,
+  };
+
+  function getInitData() {
+    try {
+      return (window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.initData) || "";
+    } catch (e) { return ""; }
+  }
+
+  function haptic(kind, style) {
+    try {
+      var hf = window.Telegram && window.Telegram.WebApp && window.Telegram.WebApp.HapticFeedback;
+      if (!hf) return;
+      if (kind === "impact" && hf.impactOccurred) hf.impactOccurred(style || "light");
+      if (kind === "notify" && hf.notificationOccurred) hf.notificationOccurred(style || "success");
+    } catch (e) { /* ignore */ }
+  }
+
+  function fmtNgn(v) {
+    if (!isNum(v)) return "—";
+    return "₦" + v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function fmtPriceNgn(prob) {
+    if (!isNum(prob)) return "—";
+    var n = Math.round(prob * 1000) / 10;
+    return "₦" + n.toLocaleString("en-US", { maximumFractionDigits: 1 });
+  }
+
+  function activeProb() {
+    if (trade.limitMode) {
+      var lp = parseFloat($("limit-price-input").value);
+      if (isNum(lp) && lp >= 1 && lp <= 99) return lp / 100;
+    }
+    var sideKey = trade.side === "Up" ? "up" : "down";
+    var mSide = trade.market && trade.market[sideKey];
+    var chartSide = state.data && state.data.bayse && state.data.bayse[sideKey];
+    var src = mSide || chartSide;
+    if (!src) return null;
+    return trade.action === "buy" ? src.ask : src.bid;
+  }
+
+  function heldSharesForSide() {
+    var key = trade.side === "Up" ? "UP" : "DOWN";
+    var v = trade.positions && trade.positions[key];
+    return isNum(v) ? v : 0;
+  }
+
+  function setTradeStatus(msg, kind) {
+    var el = $("trade-status");
+    if (!msg) { el.hidden = true; el.textContent = ""; el.className = "trade-status"; return; }
+    el.hidden = false;
+    el.textContent = msg;
+    el.className = "trade-status" + (kind ? " " + kind : "");
+  }
+
+  function renderTradeCard() {
+    var isBuy = trade.action === "buy";
+    var isUp = trade.side === "Up";
+
+    $("tab-buy").classList.toggle("active", isBuy);
+    $("tab-buy").setAttribute("aria-selected", String(isBuy));
+    $("tab-sell").classList.toggle("active", !isBuy);
+    $("tab-sell").setAttribute("aria-selected", String(!isBuy));
+
+    $("buy-panel").hidden = !isBuy;
+    $("sell-panel").hidden = isBuy;
+    $("limit-row").hidden = !trade.limitMode;
+    $("toggle-limit").setAttribute("aria-pressed", String(trade.limitMode));
+
+    var flip = $("flip-side");
+    flip.className = "flip-pill " + (isUp ? "up" : "down");
+    $("flip-label").textContent = (isBuy ? "Buy " : "Sell ") + trade.side + " ↻";
+    var prob = activeProb();
+    $("flip-price").textContent = fmtPriceNgn(prob);
+
+    $("balance-pill").textContent = "Your Balance: " + (isNum(trade.balanceNgn) ? fmtNgn(trade.balanceNgn) : "—");
+    var held = heldSharesForSide();
+    $("shares-pill").textContent = "You have: " + held.toLocaleString("en-US", { maximumFractionDigits: 2 }) + " Shares";
+
+    var buyAmt = parseFloat($("buy-amount").value) || 0;
+    var estBuyShares = (isNum(prob) && prob > 0 && buyAmt > 0) ? (buyAmt / (prob * 100)) : 0;
+    $("buy-est").textContent = "Est. " + estBuyShares.toFixed(2) + " shares | Avg Price: " + fmtPriceNgn(prob);
+
+    var sellSh = parseFloat($("sell-shares").value) || 0;
+    var estRecv = (isNum(prob) && prob > 0 && sellSh > 0) ? (sellSh * prob * 100) : 0;
+    $("sell-est").textContent = "You'll Receive " + fmtNgn(estRecv) + " | Avg Price: " + fmtPriceNgn(prob);
+
+    var buyBtn = $("confirm-buy");
+    buyBtn.className = "cta-btn cta-buy" + (isUp ? "" : " down-side");
+    buyBtn.textContent = trade.busy ? "Placing Buy…" : ("Confirm Buy " + trade.side);
+    buyBtn.disabled = trade.busy;
+
+    var sellBtn = $("confirm-sell");
+    sellBtn.textContent = trade.busy ? "Placing Sell…" : ("Confirm Sell " + trade.side);
+    sellBtn.disabled = trade.busy;
+  }
+
+  function loadTradeState() {
+    var headers = {};
+    var initData = getInitData();
+    if (initData) headers["X-Telegram-Init-Data"] = initData;
+    return fetch(TRADE_API + "/api/state", { headers: headers, cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (d) {
+        if (!d || !d.ok) return;
+        trade.market = d;
+        if (isNum(d.balance_ngn)) trade.balanceNgn = d.balance_ngn;
+        if (d.positions) trade.positions = d.positions;
+        renderTradeCard();
+      })
+      .catch(function () { /* keep chart prices */ });
+  }
+
+  function submitTrade() {
+    if (trade.busy) return;
+    var initData = getInitData();
+    if (!initData) {
+      setTradeStatus("Open this Mini App inside Telegram to place live trades.", "err");
+      haptic("notify", "error");
+      return;
+    }
+
+    var body = { action: trade.action, side: trade.side };
+    if (trade.limitMode) {
+      var lp = parseFloat($("limit-price-input").value);
+      if (!isNum(lp) || lp < 1 || lp > 99) {
+        setTradeStatus("Enter a valid limit price between ₦1 and ₦99.", "err");
+        haptic("notify", "error");
+        return;
+      }
+      body.limit_price = Math.round(lp) / 100;
+    }
+
+    if (trade.action === "buy") {
+      var amt = parseFloat($("buy-amount").value);
+      if (!isNum(amt) || amt < 100) {
+        setTradeStatus("Enter at least ₦100 to buy.", "err");
+        haptic("notify", "error");
+        return;
+      }
+      body.stake_ngn = amt;
+    } else {
+      var sh = parseFloat($("sell-shares").value);
+      if (!isNum(sh) || sh <= 0) {
+        setTradeStatus("Enter shares to sell (or tap 25%, 50%, 70%, Max).", "err");
+        haptic("notify", "error");
+        return;
+      }
+      body.shares = sh;
+    }
+
+    trade.busy = true;
+    setTradeStatus("Submitting " + trade.action.toUpperCase() + " " + trade.side + " order to Bayse…", "");
+    renderTradeCard();
+
+    fetch(TRADE_API + "/api/trade", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Telegram-Init-Data": initData,
+      },
+      body: JSON.stringify(body),
+    })
+      .then(function (r) {
+        return r.json().then(function (j) { return { ok: r.ok, body: j }; });
+      })
+      .then(function (res) {
+        if (!res.ok || !res.body.ok) {
+          throw new Error((res.body && res.body.error) || "Order failed");
+        }
+        var b = res.body;
+        var verb = b.action === "sell" ? "Sold" : "Bought";
+        var idShort = b.order_id ? String(b.order_id).slice(0, 8) : "pending";
+        setTradeStatus(
+          verb + " " + b.side + " · " + fmtNgn(b.stake_ngn) + " @ " + fmtPriceNgn(b.limit_price) +
+          " (Order " + idShort + "). Receipt sent to Telegram.",
+          "ok"
+        );
+        haptic("notify", "success");
+        loadTradeState();
+      })
+      .catch(function (err) {
+        setTradeStatus(err.message || "Could not place order.", "err");
+        haptic("notify", "error");
+      })
+      .then(function () {
+        trade.busy = false;
+        renderTradeCard();
+      });
+  }
+
+  $("tab-buy").addEventListener("click", function () {
+    trade.action = "buy";
+    setTradeStatus("");
+    haptic("impact", "light");
+    renderTradeCard();
+  });
+  $("tab-sell").addEventListener("click", function () {
+    trade.action = "sell";
+    setTradeStatus("");
+    haptic("impact", "light");
+    renderTradeCard();
+  });
+  $("toggle-limit").addEventListener("click", function () {
+    trade.limitMode = !trade.limitMode;
+    if (trade.limitMode && !$("limit-price-input").value) {
+      var p = activeProb();
+      if (isNum(p)) $("limit-price-input").value = String(Math.round(p * 100));
+    }
+    haptic("impact", "light");
+    renderTradeCard();

@@ -111,3 +111,55 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+
+/* Buy & Sell Trade Card (Bayse-style flow in Kairos minimal styling) */
+.trade-card { margin-top: 16px; border: var(--border); background: var(--bg); padding: 14px; }
+.trade-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.trade-seg { display: inline-flex; border: 2px solid var(--ink); padding: 2px; gap: 2px; }
+.seg-btn { font: 700 13px/1 var(--font); padding: 8px 16px; border: 0; background: transparent; color: var(--muted); cursor: pointer; min-height: 34px; }
+.seg-btn.active { background: var(--ink); color: var(--on-ink); }
+.price-mode-btn { font: 600 12px/1 var(--font); padding: 8px 10px; border: 2px solid var(--ink); background: var(--bg); color: var(--ink); cursor: pointer; min-height: 34px; }
+.price-mode-btn[aria-pressed="true"] { background: var(--ink); color: var(--on-ink); }
+
+.trade-header { margin-top: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.trade-title { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.flip-pill { display: inline-flex; align-items: center; gap: 8px; font: 700 13px/1 var(--font); padding: 8px 12px; border: 2px solid var(--ink); background: var(--bg); cursor: pointer; min-height: 36px; }
+.flip-pill.up { border-color: var(--up); color: var(--up); }
+.flip-pill.down { border-color: var(--down); color: var(--down); }
+.flip-price { font-weight: 700; opacity: 0.9; }
+
+.limit-row { margin-top: 12px; padding: 10px; border: 2px solid var(--ink); display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.limit-row[hidden] { display: none; }
+.limit-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+.limit-input-wrap { display: inline-flex; align-items: center; border-bottom: 2px solid var(--ink); padding: 2px 4px; }
+.limit-prefix { font-weight: 700; font-size: 15px; margin-right: 2px; }
+.limit-input { width: 64px; border: 0; outline: 0; font: 700 15px/1.2 var(--font); text-align: right; background: transparent; color: var(--ink); }
+
+.trade-body { margin-top: 14px; display: flex; flex-direction: column; align-items: center; }
+.trade-body[hidden] { display: none; }
+.badge-row { display: flex; justify-content: center; margin-bottom: 8px; }
+.info-pill { display: inline-block; font-size: 12px; font-weight: 600; color: var(--ink); border: 1.5px solid #D4D4D4; padding: 5px 12px; background: #FAFAFA; }
+
+.amount-box { display: inline-flex; align-items: baseline; justify-content: center; max-width: 100%; border-bottom: 2px solid var(--ink); padding: 4px 8px; margin: 4px 0 8px; }
+.amount-prefix { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; color: var(--ink); margin-right: 2px; }
+.amount-input { width: 170px; max-width: 65vw; border: 0; outline: 0; font: 700 36px/1.1 var(--font); letter-spacing: -0.03em; text-align: center; background: transparent; color: var(--ink); -moz-appearance: textfield; }
+.amount-input::-webkit-outer-spin-button, .amount-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+.est-strip { font-size: 12px; font-weight: 600; color: var(--muted); text-align: center; margin-bottom: 12px; }
+
+.chips-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: 100%; margin-bottom: 14px; }
+.chip { font: 700 12px/1 var(--font); padding: 9px 11px; border: 2px solid var(--ink); background: var(--bg); color: var(--ink); cursor: pointer; min-height: 36px; }
+.chip:active, .chip.active { background: var(--ink); color: var(--on-ink); }
+.chip-muted { border-color: #A3A3A3; color: var(--muted); }
+
+.cta-btn { width: 100%; min-height: 48px; border: 3px solid var(--ink); font: 700 15px/1 var(--font); letter-spacing: 0.01em; cursor: pointer; color: #FFFFFF; }
+.cta-buy { background: var(--up); border-color: var(--up); }
+.cta-buy.down-side { background: var(--down); border-color: var(--down); }
+.cta-sell { background: var(--ink); border-color: var(--ink); }
+.cta-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.trade-status { margin-top: 10px; font-size: 13px; font-weight: 600; padding: 10px 12px; border: 2px solid var(--ink); background: #FAFAFA; width: 100%; }
+.trade-status[hidden] { display: none; }
+.trade-status.ok { border-color: var(--up); color: var(--up); background: #F2FBF6; }
+.trade-status.err { border-color: var(--down); color: var(--down); background: #FEF2F2; }

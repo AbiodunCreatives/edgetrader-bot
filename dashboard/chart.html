@@ -51,6 +51,73 @@
     </div>
   </section>
 
+  <section class="trade-card" id="trade-card" aria-label="Buy or sell BTC 15m shares">
+    <div class="trade-top">
+      <div class="trade-seg" role="tablist" aria-label="Order action">
+        <button class="seg-btn active" id="tab-buy" type="button" role="tab" aria-selected="true" data-action="buy">Buy</button>
+        <button class="seg-btn" id="tab-sell" type="button" role="tab" aria-selected="false" data-action="sell">Sell</button>
+      </div>
+      <button class="price-mode-btn" id="toggle-limit" type="button" aria-pressed="false">Set your price ⇅</button>
+    </div>
+
+    <div class="trade-header">
+      <h2 class="trade-title">Bitcoin Up or Down - 15 minutes?</h2>
+      <button class="flip-pill up" id="flip-side" type="button" aria-label="Switch between Up and Down">
+        <span id="flip-label">Buy Up ↻</span>
+        <span class="flip-price" id="flip-price">—</span>
+      </button>
+    </div>
+
+    <div class="limit-row" id="limit-row" hidden>
+      <label class="limit-label" for="limit-price-input">Limit price (₦1 – ₦99 / share)</label>
+      <div class="limit-input-wrap">
+        <span class="limit-prefix">₦</span>
+        <input class="limit-input" id="limit-price-input" type="number" inputmode="decimal" min="1" max="99" step="1" placeholder="Auto">
+      </div>
+    </div>
+
+    <!-- Buy Mode -->
+    <div class="trade-body" id="buy-panel">
+      <div class="badge-row">
+        <span class="info-pill" id="balance-pill">Your Balance: —</span>
+      </div>
+      <div class="amount-box">
+        <span class="amount-prefix">₦</span>
+        <input class="amount-input" id="buy-amount" type="number" inputmode="numeric" min="100" max="50000" step="50" value="0" aria-label="Stake amount in Naira">
+      </div>
+      <p class="est-strip" id="buy-est">Est. 0 shares | Avg Price: —</p>
+      <div class="chips-row" id="buy-chips" aria-label="Preset Naira amounts">
+        <button class="chip" type="button" data-set="200">₦200</button>
+        <button class="chip" type="button" data-add="500">+₦500</button>
+        <button class="chip" type="button" data-add="1000">+₦1,000</button>
+        <button class="chip" type="button" data-add="5000">+₦5,000</button>
+        <button class="chip" type="button" data-add="10000">+₦10,000</button>
+        <button class="chip chip-muted" type="button" data-clear="1">Clear</button>
+      </div>
+      <button class="cta-btn cta-buy" id="confirm-buy" type="button">Confirm Buy</button>
+    </div>
+
+    <!-- Sell Mode -->
+    <div class="trade-body" id="sell-panel" hidden>
+      <div class="badge-row">
+        <span class="info-pill" id="shares-pill">You have: 0 Shares</span>
+      </div>
+      <div class="amount-box">
+        <input class="amount-input" id="sell-shares" type="number" inputmode="decimal" min="0" step="0.01" value="0" aria-label="Shares to sell">
+      </div>
+      <p class="est-strip" id="sell-est">You'll Receive ₦0.00 | Avg Price: —</p>
+      <div class="chips-row" id="sell-chips" aria-label="Preset sell percentages">
+        <button class="chip" type="button" data-pct="25">25%</button>
+        <button class="chip" type="button" data-pct="50">50%</button>
+        <button class="chip" type="button" data-pct="70">70%</button>
+        <button class="chip" type="button" data-pct="100">Max</button>
+      </div>
+      <button class="cta-btn cta-sell" id="confirm-sell" type="button">Confirm Sell</button>
+    </div>
+
+    <p class="trade-status" id="trade-status" role="status" aria-live="polite" hidden></p>
+  </section>
+
   <section class="odds" aria-label="Bayse live odds and Kairos model">
     <div class="odd">
       <p class="odd-side up">Up</p>

@@ -117,9 +117,11 @@ def choose_candidate(
             continue
         if c.spread is None or c.spread > MAX_SPREAD:
             continue
-        if c.edge <= MIN_NET_EDGE or c.limit_price is None:
+        if c.limit_price is None:
             continue
-        if best is None or c.edge > best.edge:
+        # Select the side with the LOWEST ask (biggest discount from fair value).
+        # No directional model — pure price-based selection.
+        if best is None or c.ask < best.ask:
             best = c
     return best, "; ".join(notes) or "no asks"
 

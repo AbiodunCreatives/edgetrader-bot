@@ -765,8 +765,12 @@ class LiveAutoTrader:
                 continue
             ask = book.best_ask
             bid = book.best_bid
-            p_side = Decimal(str(est.p_hat if side == "UP" else 1 - est.p_hat))
+            # p_side is set to 0.5 (fair coin) — we make no directional prediction.
+            # Edge is purely structural: buying below 0.50 on a ~50/50 market.
+            p_side = Decimal("0.50")
             fee = bayse_taker_fee(Decimal(1), ask, fee_rate)
+            # Limit price = ask itself (willing to pay up to the current ask, no less)
+            limit = ask if (CENT <= ask <= Decimal("0.99")) else None
             sides.append(
                 Candidate(
                     side=side,
@@ -777,7 +781,7 @@ class LiveAutoTrader:
                     fee=fee,
                     p_side=p_side,
                     edge=p_side - ask - fee,
-                    limit_price=capped_limit_price(ask, p_side, fee),
+                    limit_price=limit,
                 )
             )
         gap = None if check.disagreement else check.max_diff_bps

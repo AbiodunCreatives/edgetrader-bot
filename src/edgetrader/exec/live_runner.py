@@ -69,6 +69,11 @@ RECORDER_DB = Path("/workspace/edgetrader-data/bayse_btc15m.db")
 DEFAULT_LIVE_DB = Path("/workspace/edgetrader-data/kairos_live_auto.db")
 POLL_S = 5.0
 VOL_LOOKBACK_S = 1800
+# Daily session: stop trading at 05:00 UTC (06:00 WAT). Target 10 trades per session.
+DAILY_CUTOFF_HOUR_UTC = 5   # 06:00 WAT = 05:00 UTC
+DAILY_TRADE_TARGET = 10
+# Max ask allowed under quota pressure (still +EV: EV > 0 for p=0.486, ask≤0.437)
+QUOTA_MAX_ASK = Decimal("0.437")
 ORDER_EXPIRY_BEFORE_CLOSE_S = 90
 # Bayse rejects GTD orders whose expiresAt is < 2 min ahead (HTTP 400); add 10s buffer.
 MIN_GTD_EXPIRY_LEAD_S = 130
@@ -702,6 +707,28 @@ class LiveAutoTrader:
         now = now or utc_now()
         if self.store.kill_tripped():
             self.armed = False
+
+        # ── Daily cutoff: stop at 05:00 UTC (06:00 WAT) ──────────────────────
+        if now.hour >= DAILY_CUTOFF_HOUR_UTC and now.hour < 20:
+            # Between 05:00–20:00 UTC is outside the overnight session window.
+            # Silently skip — the bot stays armed for the next session.
+            return None
+
+        # ── Quota pressure: widen ask cap if we're behind on 10-trade target ─
+        day = now.strftime("%Y-%m-%d")
+        trades_today = self.store.day_trades(day)
+        trades_needed = DAILY_TRADE_TARGET - trades_today
+        # Seconds until 05:00 UTC today (or tomorrow if already past)
+        from datetime import timezone as _tz
+        cutoff_today = now.replace(hour=DAILY_CUTOFF_HOUR_UTC, minute=0, second=0, microsecond=0)
+        if cutoff_today <= now:
+            cutoff_today = cutoff_today.replace(day=cutoff_today.day + 1)
+        secs_to_cutoff = (cutoff_today - now).total_seconds()
+        windows_remaining = max(1, int(secs_to_cutoff // 900))
+        # If we must enter to have any chance of hitting 10, widen the ask gate
+        quota_pressure = trades_needed > 0 and trades_needed >= windows_remaining
+        effective_max_ask = QUOTA_MAX_ASK if quota_pressure else self.max_ask
+
         self._refresh_orders(now)
         ticks = []
         for feed in self.feeds:
@@ -754,11 +781,10 @@ class LiveAutoTrader:
                 )
             )
         gap = None if check.disagreement else check.max_diff_bps
-        best, note = choose_candidate(sides, left, gap, self.min_ask, self.max_ask)
+        best, note = choose_candidate(sides, left, gap, self.min_ask, effective_max_ask)
         if best is None:
             self.last_skip = note
             return None
-        day = now.strftime("%Y-%m-%d")
         if self.multi_user:
             return self._dispatch_multi_user(market, best, close, now, day)
         blocks = risk_block_reasons(
